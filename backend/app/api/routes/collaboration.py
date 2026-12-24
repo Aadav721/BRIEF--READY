@@ -739,14 +739,26 @@ async def save_project_opportunity(
     client = _rest(request)
     await _require(client, current_user, token, "freelancer")
     try:
+        # freelancer_saved_projects intentionally has INSERT-only (no UPDATE) privileges; use ignore-duplicates.
         rows = await client.request(
             "POST",
             "freelancer_saved_projects",
             bearer_token=token,
             params={"on_conflict": "freelancer_user_id,project_id"},
             json_body={"freelancer_user_id": str(current_user.id), "project_id": str(project_id)},
-            prefer="resolution=merge-duplicates,return=representation",
+            prefer="resolution=ignore-duplicates,return=representation",
         )
+        if not (isinstance(rows, list) and rows):
+            rows = await client.request(
+                "GET",
+                "freelancer_saved_projects",
+                bearer_token=token,
+                params={
+                    "freelancer_user_id": f"eq.{current_user.id}",
+                    "project_id": f"eq.{project_id}",
+                    "select": "*",
+                },
+            )
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
     return {"saved": rows[0] if isinstance(rows, list) and rows else {"project_id": str(project_id)}}

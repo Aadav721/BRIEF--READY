@@ -484,22 +484,49 @@ async def upsert_freelancer_profile(
 ) -> dict[str, Any]:
     client = _get_rest_client(request)
     await _require_role(client, current_user, token, "freelancer")
-    body = {
-        "user_id": str(current_user.id),
-        **payload.model_dump(mode="json"),
-    }
+    update_body = payload.model_dump(mode="json")
+    insert_body = {"user_id": str(current_user.id), **update_body}
     try:
-        rows = await client.request(
-            "POST",
+        # Column-level privileges intentionally withhold UPDATE on user_id (ownership immutability).
+        # Avoid PostgREST resolution=merge-duplicates because DO UPDATE SET touches user_id (42501/403).
+        existing = await client.request(
+            "GET",
             "freelancer_profiles",
             bearer_token=token,
-            params={"on_conflict": "user_id"},
-            json_body=body,
-            prefer="resolution=merge-duplicates,return=representation",
+            params={"user_id": f"eq.{current_user.id}", "select": "user_id"},
         )
+        if isinstance(existing, list) and existing:
+            rows = await client.request(
+                "PATCH",
+                "freelancer_profiles",
+                bearer_token=token,
+                params={"user_id": f"eq.{current_user.id}"},
+                json_body=update_body,
+                prefer="return=representation",
+            )
+        else:
+            try:
+                rows = await client.request(
+                    "POST",
+                    "freelancer_profiles",
+                    bearer_token=token,
+                    json_body=insert_body,
+                    prefer="return=representation",
+                )
+            except SupabaseRestError as exc:
+                if exc.status_code != 409:
+                    raise
+                rows = await client.request(
+                    "PATCH",
+                    "freelancer_profiles",
+                    bearer_token=token,
+                    params={"user_id": f"eq.{current_user.id}"},
+                    json_body=update_body,
+                    prefer="return=representation",
+                )
     except SupabaseRestError as exc:
         raise _http_from_supabase(exc) from exc
-    return {"profile": rows[0] if isinstance(rows, list) and rows else body}
+    return {"profile": rows[0] if isinstance(rows, list) and rows else insert_body}
 
 
 # ── Discovery & Comparison (Sanitized Public Profiles + Badges ONLY) ──────────
@@ -729,10 +756,7 @@ async def select_freelancer_for_project(
                 detail="Public freelancer profile not found.",
             )
 
-        body = {
-            "project_id": str(project_id),
-            "client_user_id": str(current_user.id),
-            "freelancer_user_id": str(payload.freelancer_user_id),
+        update_body = {
             "selection_status": payload.selection_status,
             "shared_project_title": proj["title"],
             "shared_project_summary": str(proj.get("description") or "")[:2000],
@@ -740,14 +764,55 @@ async def select_freelancer_for_project(
             "shared_deadline": proj.get("deadline"),
             "shared_organization_name": org_name,
         }
-        rows = await client.request(
-            "POST",
+        body = {
+            "project_id": str(project_id),
+            "client_user_id": str(current_user.id),
+            "freelancer_user_id": str(payload.freelancer_user_id),
+            **update_body,
+        }
+        # Column-level privileges intentionally withhold UPDATE on project_id/client_user_id/freelancer_user_id.
+        existing = await client.request(
+            "GET",
             "project_freelancer_selections",
             bearer_token=token,
-            params={"on_conflict": "project_id,freelancer_user_id"},
-            json_body=body,
-            prefer="resolution=merge-duplicates,return=representation",
+            params={
+                "project_id": f"eq.{project_id}",
+                "freelancer_user_id": f"eq.{payload.freelancer_user_id}",
+                "select": "id",
+            },
         )
+        if isinstance(existing, list) and existing:
+            rows = await client.request(
+                "PATCH",
+                "project_freelancer_selections",
+                bearer_token=token,
+                params={"id": f"eq.{existing[0]['id']}"},
+                json_body=update_body,
+                prefer="return=representation",
+            )
+        else:
+            try:
+                rows = await client.request(
+                    "POST",
+                    "project_freelancer_selections",
+                    bearer_token=token,
+                    json_body=body,
+                    prefer="return=representation",
+                )
+            except SupabaseRestError as exc:
+                if exc.status_code != 409:
+                    raise
+                rows = await client.request(
+                    "PATCH",
+                    "project_freelancer_selections",
+                    bearer_token=token,
+                    params={
+                        "project_id": f"eq.{project_id}",
+                        "freelancer_user_id": f"eq.{payload.freelancer_user_id}",
+                    },
+                    json_body=update_body,
+                    prefer="return=representation",
+                )
         if payload.selection_status == "SELECTED" and proj.get("status") in ("DRAFT", "OPEN", "IN_SELECTION"):
             await client.request(
                 "PATCH",

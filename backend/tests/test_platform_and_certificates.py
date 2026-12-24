@@ -556,3 +556,94 @@ def test_workflow_endpoints_enforce_roles_and_state_constraints() -> None:
         assert r_msg.status_code == 201
         assert mock_req.call_args_list[2].kwargs["json_body"]["sender_role"] == "freelancer"
 
+
+def test_upserts_avoid_merge_duplicates_on_column_restricted_tables() -> None:
+    freelancer_id = uuid4()
+    client_id = uuid4()
+    proj_id = uuid4()
+    sel_id = uuid4()
+
+    app_free = create_app(settings=_test_settings())
+    app_free.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=freelancer_id)
+    tc_free = TestClient(app_free)
+    profile_payload = {
+        "display_name": "Test Freelancer",
+        "headline": "Full-Stack Developer",
+        "skills": ["React", "FastAPI"],
+        "is_public": True,
+    }
+
+    # 1. freelancer_profiles INSERT path (row missing)
+    with patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(freelancer_id), "account_role": "freelancer"}],
+            [],
+            [{"user_id": str(freelancer_id), **profile_payload}],
+        ]
+        r_ins = tc_free.put(
+            "/api/v1/platform/freelancer/profile",
+            json=profile_payload,
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_ins.status_code == 200
+        post_call = mock_req.call_args_list[2]
+        assert post_call.args[0] == "POST"
+        assert "merge-duplicates" not in str(post_call.kwargs.get("prefer", ""))
+        assert post_call.kwargs["json_body"]["user_id"] == str(freelancer_id)
+
+    # 2. freelancer_profiles UPDATE path (row exists -> PATCH without user_id)
+    with patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(freelancer_id), "account_role": "freelancer"}],
+            [{"user_id": str(freelancer_id)}],
+            [{"user_id": str(freelancer_id), **profile_payload}],
+        ]
+        r_upd = tc_free.put(
+            "/api/v1/platform/freelancer/profile",
+            json=profile_payload,
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_upd.status_code == 200
+        patch_call = mock_req.call_args_list[2]
+        assert patch_call.args[0] == "PATCH"
+        assert "user_id" not in patch_call.kwargs["json_body"]
+
+    # 3. project_freelancer_selections UPDATE path (PATCH omits immutable owner/fk cols)
+    app_client = create_app(settings=_test_settings())
+    app_client.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=client_id)
+    tc_client = TestClient(app_client)
+    with patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(proj_id), "title": "Demo", "description": "Desc", "required_skills": [], "status": "OPEN", "deadline": None}],
+            [{"organization_name": "Org"}],
+            [{"user_id": str(freelancer_id), "is_public": True}],
+            [{"id": str(sel_id)}],
+            [{"id": str(sel_id), "selection_status": "SELECTED"}],
+            [{"id": str(proj_id), "status": "ASSIGNED"}],
+        ]
+        r_sel = tc_client.post(
+            f"/api/v1/platform/projects/{proj_id}/selections",
+            json={"freelancer_user_id": str(freelancer_id), "selection_status": "SELECTED"},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_sel.status_code == 201
+        sel_patch = mock_req.call_args_list[5]
+        assert sel_patch.args[0] == "PATCH"
+        for col in ("project_id", "client_user_id", "freelancer_user_id"):
+            assert col not in sel_patch.kwargs["json_body"]
+
+    # 4. freelancer_saved_projects uses ignore-duplicates (table has INSERT-only grants)
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(freelancer_id), "account_role": "freelancer"}],
+            [{"project_id": str(proj_id)}],
+        ]
+        r_save = tc_free.post(
+            f"/api/v1/collab/freelancer/saved-projects/{proj_id}",
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_save.status_code == 201
+        save_call = mock_req.call_args_list[1]
+        assert save_call.kwargs["prefer"] == "resolution=ignore-duplicates,return=representation"
+
