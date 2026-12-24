@@ -196,3 +196,43 @@ def test_startup_diagnostics_never_leak_secrets(capsys: pytest.CaptureFixture[st
     assert dummy_key not in captured.out
     assert "DUMMY-PUB-CHECK-VALUE-123456" not in captured.err
     assert "DUMMY-PUB-CHECK-VALUE-123456" not in captured.out
+
+
+def test_health_details_reports_independent_secret_free_status(test_settings: Settings) -> None:
+    # Unconfigured settings
+    app_unconf = create_app(settings=test_settings)
+    with TestClient(app_unconf) as tc:
+        r = tc.get("/health/details")
+        assert r.status_code == 200
+        assert r.json() == {
+            "status": "ok",
+            "service": "briefready-api",
+            "ai": {"configured": False, "provider": "unconfigured"},
+            "supabase": {"auth_configured": False, "database_configured": False},
+        }
+
+    # Configured settings (dummy non-secret values)
+    dummy_gemini = "DUMMY-GEMINI-HEALTH-CHECK-KEY"
+    dummy_pub = "DUMMY-PUB-HEALTH-CHECK-KEY"
+    cfg = Settings(
+        app_env="production",
+        cors_allowed_origins="https://briefready-lime.vercel.app",
+        ai_provider="gemini",
+        gemini_api_key=dummy_gemini,
+        gemini_model="gemini-3.1-flash-lite",
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key=dummy_pub,
+    )
+    app_conf = create_app(settings=cfg)
+    with TestClient(app_conf) as tc:
+        r2 = tc.get("/health/details")
+        assert r2.status_code == 200
+        body = r2.json()
+        assert body == {
+            "status": "ok",
+            "service": "briefready-api",
+            "ai": {"configured": True, "provider": "gemini"},
+            "supabase": {"auth_configured": True, "database_configured": True},
+        }
+        assert dummy_gemini not in r2.text
+        assert dummy_pub not in r2.text

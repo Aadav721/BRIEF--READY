@@ -8,9 +8,15 @@
 const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_ANALYSIS_TIMEOUT_MS = 55000;
 const HEALTH_CACHE_TTL_MS = 30000;
+const HEALTH_RETRY_DELAY_MS = 1500;
+const HEALTH_MAX_ATTEMPTS = 2;
+const HEALTH_PER_ATTEMPT_MAX_MS = 45000;
+const RETRYABLE_HEALTH_STATUSES = new Set([502, 503, 504]);
 
 let _healthCache = null;
 let _healthInFlight = null;
+let _healthDetailsCache = null;
+let _healthDetailsInFlight = null;
 
 function getApiBaseUrl() {
   const rawUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -181,7 +187,7 @@ export async function apiRequest(path, options = {}) {
       ok: false,
       data: null,
       status: null,
-      error: "Unable to reach the backend service. Ensure the FastAPI server is running.",
+      error: "Unable to reach the backend service right now. If the server is waking up, please retry in a moment.",
     };
   } finally {
     clearTimeout(timeoutId);
@@ -191,11 +197,25 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
+function delayMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableHealthResult(result) {
+  if (!result || result.ok) return false;
+  if (result.status !== null) return RETRYABLE_HEALTH_STATUSES.has(result.status);
+  return typeof result.error === "string" && !result.error.includes("NEXT_PUBLIC_API_BASE_URL");
+}
+
 /**
- * Call the FastAPI `/health` endpoint and validate its exact contract.
+ * Call the FastAPI `/health` endpoint with shared in-flight deduplication and
+ * one bounded retry to ride out hosting cold starts / transient 502-504 wakes.
  *
- * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<{ connected: boolean, service: string | null, error: string | null, checkedAt: string }>}
+ * Caller AbortSignals never cancel the shared in-flight probe so sibling
+ * components (`WorkspaceShell` + `BackendStatusCard`) share one request.
+ *
+ * @param {{ signal?: AbortSignal, force?: boolean, onRetry?: () => void, retryDelayMs?: number, maxAttempts?: number }} [options]
+ * @returns {Promise<{ connected: boolean, service: string | null, error: string | null, checkedAt: string, attempts: number }>}
  */
 export async function checkBackendHealth(options = {}) {
   const force = Boolean(options.force);
@@ -203,27 +223,53 @@ export async function checkBackendHealth(options = {}) {
   if (!force && _healthCache && now - _healthCache.ts < HEALTH_CACHE_TTL_MS) {
     return _healthCache.value;
   }
-  if (!force && _healthInFlight && !options.signal) {
+
+  if (!force && _healthInFlight) {
     return _healthInFlight;
   }
 
+  const maxAttempts = Math.max(1, Number.isFinite(options.maxAttempts) ? options.maxAttempts : HEALTH_MAX_ATTEMPTS);
+  const retryWaitMs = Number.isFinite(options.retryDelayMs) && options.retryDelayMs >= 0 ? options.retryDelayMs : HEALTH_RETRY_DELAY_MS;
+  const perAttemptMs = Math.min(getTimeoutMs(), HEALTH_PER_ATTEMPT_MAX_MS);
   const checkedAt = new Date().toISOString();
-  const run = (async () => {
-    const result = await apiRequest("/health", {
-      method: "GET",
-      signal: options.signal,
-    });
 
-    if (!result.ok) {
+  const run = (async () => {
+    let lastResult = null;
+    let attempts = 0;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      attempts = attempt;
+      lastResult = await apiRequest("/health", {
+        method: "GET",
+        timeoutMs: perAttemptMs,
+      });
+
+      if (lastResult.ok) break;
+      if (attempt < maxAttempts && isRetryableHealthResult(lastResult)) {
+        if (typeof options.onRetry === "function") {
+          try {
+            options.onRetry(attempt + 1);
+          } catch {
+            // Never let UI callbacks break the health check promise.
+          }
+        }
+        if (retryWaitMs > 0) await delayMs(retryWaitMs);
+        continue;
+      }
+      break;
+    }
+
+    if (!lastResult || !lastResult.ok) {
       return {
         connected: false,
         service: null,
-        error: result.error,
+        error: lastResult?.error || "Unable to reach the backend service right now.",
         checkedAt,
+        attempts,
       };
     }
 
-    const payload = result.data;
+    const payload = lastResult.data;
     const isValidHealthPayload =
       payload !== null &&
       typeof payload === "object" &&
@@ -236,6 +282,7 @@ export async function checkBackendHealth(options = {}) {
         service: null,
         error: "Backend health response did not match the expected contract.",
         checkedAt,
+        attempts,
       };
     }
 
@@ -244,18 +291,82 @@ export async function checkBackendHealth(options = {}) {
       service: payload.service,
       error: null,
       checkedAt,
+      attempts,
     };
     _healthCache = { ts: Date.now(), value };
     return value;
   })();
 
-  if (!options.signal) {
-    _healthInFlight = run.finally(() => {
+  _healthInFlight = run.finally(() => {
+    if (_healthInFlight === run) {
       _healthInFlight = null;
-    });
-    return _healthInFlight;
+    }
+  });
+  return _healthInFlight;
+}
+
+/**
+ * Fetch secret-free component readiness flags from `/health/details`.
+ * Caches successful results briefly so dashboards avoid duplicate calls.
+ *
+ * @param {{ force?: boolean }} [options]
+ * @returns {Promise<{ ok: boolean, ai: { configured: boolean, provider: string } | null, supabase: { authConfigured: boolean, databaseConfigured: boolean } | null }>}
+ */
+export async function getBackendHealthDetails(options = {}) {
+  const force = Boolean(options.force);
+  const now = Date.now();
+  if (!force && _healthDetailsCache && now - _healthDetailsCache.ts < HEALTH_CACHE_TTL_MS) {
+    return _healthDetailsCache.value;
   }
-  return run;
+  if (!force && _healthDetailsInFlight) {
+    return _healthDetailsInFlight;
+  }
+
+  const run = (async () => {
+    const res = await apiRequest("/health/details", {
+      method: "GET",
+      timeoutMs: Math.min(getTimeoutMs(), 15000),
+    });
+    if (!res.ok || !res.data || typeof res.data !== "object") {
+      return { ok: false, ai: null, supabase: null };
+    }
+    const aiRaw = res.data.ai;
+    const sbRaw = res.data.supabase;
+    const value = {
+      ok: true,
+      ai:
+        aiRaw && typeof aiRaw === "object"
+          ? {
+              configured: Boolean(aiRaw.configured),
+              provider: typeof aiRaw.provider === "string" ? aiRaw.provider : "unconfigured",
+            }
+          : null,
+      supabase:
+        sbRaw && typeof sbRaw === "object"
+          ? {
+              authConfigured: Boolean(sbRaw.auth_configured),
+              databaseConfigured: Boolean(sbRaw.database_configured),
+            }
+          : null,
+    };
+    _healthDetailsCache = { ts: Date.now(), value };
+    return value;
+  })();
+
+  _healthDetailsInFlight = run.finally(() => {
+    if (_healthDetailsInFlight === run) {
+      _healthDetailsInFlight = null;
+    }
+  });
+  return _healthDetailsInFlight;
+}
+
+/** Reset cached health state (used by unit tests). */
+export function resetHealthCacheForTests() {
+  _healthCache = null;
+  _healthInFlight = null;
+  _healthDetailsCache = null;
+  _healthDetailsInFlight = null;
 }
 
 function isValidAnalysisPayload(payload) {

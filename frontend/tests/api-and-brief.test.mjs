@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { analyzeProjectRequest, checkBackendHealth } from "../lib/api.js";
+import {
+  analyzeProjectRequest,
+  checkBackendHealth,
+  getBackendHealthDetails,
+  resetHealthCacheForTests,
+} from "../lib/api.js";
 import { isProtectedWorkspacePath, sanitizeRedirectPath } from "../lib/authRedirect.js";
 import { formatBriefAsMarkdown, slugifyFilename, TBC } from "../lib/briefFormatter.js";
 import {
@@ -153,6 +158,7 @@ test("analyzeProjectRequest rejects malformed response shape", async () => {
 
 test("checkBackendHealth verifies exact Phase 1 contract", async () => {
   process.env.NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000";
+  resetHealthCacheForTests();
   const origFetch = globalThis.fetch;
   globalThis.fetch = async () =>
     new Response(JSON.stringify({ status: "ok", service: "briefready-api" }), {
@@ -166,6 +172,82 @@ test("checkBackendHealth verifies exact Phase 1 contract", async () => {
     assert.equal(res.service, "briefready-api");
   } finally {
     globalThis.fetch = origFetch;
+    resetHealthCacheForTests();
+  }
+});
+
+test("checkBackendHealth deduplicates concurrent calls and retries transient cold-start 503", async () => {
+  process.env.NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000";
+  resetHealthCacheForTests();
+  const origFetch = globalThis.fetch;
+  let calls = 0;
+  let retried = false;
+
+  globalThis.fetch = async () => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    if (calls === 1) {
+      return new Response(JSON.stringify({ detail: "Starting up" }), {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ status: "ok", service: "briefready-api" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  try {
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const [r1, r2] = await Promise.all([
+      checkBackendHealth({ signal: c1.signal, retryDelayMs: 5, onRetry: () => { retried = true; } }),
+      checkBackendHealth({ signal: c2.signal, retryDelayMs: 5 }),
+    ]);
+    assert.equal(r1.connected, true);
+    assert.equal(r2.connected, true);
+    assert.equal(retried, true);
+    assert.equal(calls, 2); // 1 initial 503 + 1 shared retry (NOT 2x2=4 calls!)
+  } finally {
+    globalThis.fetch = origFetch;
+    resetHealthCacheForTests();
+  }
+});
+
+test("getBackendHealthDetails returns independent AI/Supabase status safely", async () => {
+  process.env.NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000";
+  resetHealthCacheForTests();
+  const origFetch = globalThis.fetch;
+
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        status: "ok",
+        service: "briefready-api",
+        ai: { configured: true, provider: "gemini" },
+        supabase: { auth_configured: true, database_configured: true },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+
+  try {
+    const res = await getBackendHealthDetails();
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.ai, { configured: true, provider: "gemini" });
+    assert.deepEqual(res.supabase, { authConfigured: true, databaseConfigured: true });
+
+    // Offline gracefully returns ok: false without misreporting AI as unconfigured
+    globalThis.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const offline = await getBackendHealthDetails({ force: true });
+    assert.equal(offline.ok, false);
+    assert.equal(offline.ai, null);
+    assert.equal(offline.supabase, null);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetHealthCacheForTests();
   }
 });
 

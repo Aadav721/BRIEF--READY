@@ -88,12 +88,18 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
   };
 
   useEffect(() => {
-    const controller = new AbortController();
-    checkBackendHealth({ signal: controller.signal }).then((result) => {
-      if (controller.signal.aborted) return;
+    let active = true;
+    checkBackendHealth({
+      onRetry: () => {
+        if (active) setApiState("connecting");
+      },
+    }).then((result) => {
+      if (!active) return;
       setApiState(result.connected ? "connected" : "unavailable");
     });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
