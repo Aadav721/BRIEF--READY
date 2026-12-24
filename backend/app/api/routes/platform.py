@@ -199,22 +199,52 @@ async def upsert_client_profile(
 ) -> dict[str, Any]:
     client = _get_rest_client(request)
     await _require_role(client, current_user, token, "client")
-    body = {
+    update_body = payload.model_dump(mode="json")
+    insert_body = {
         "user_id": str(current_user.id),
-        **payload.model_dump(mode="json"),
+        **update_body,
     }
     try:
-        rows = await client.request(
-            "POST",
+        # Column-level privileges intentionally withhold UPDATE on user_id (ownership immutability).
+        # Avoid PostgREST resolution=merge-duplicates because DO UPDATE SET touches user_id (42501/403).
+        existing = await client.request(
+            "GET",
             "client_profiles",
             bearer_token=token,
-            params={"on_conflict": "user_id"},
-            json_body=body,
-            prefer="resolution=merge-duplicates,return=representation",
+            params={"user_id": f"eq.{current_user.id}", "select": "user_id"},
         )
+        if isinstance(existing, list) and existing:
+            rows = await client.request(
+                "PATCH",
+                "client_profiles",
+                bearer_token=token,
+                params={"user_id": f"eq.{current_user.id}"},
+                json_body=update_body,
+                prefer="return=representation",
+            )
+        else:
+            try:
+                rows = await client.request(
+                    "POST",
+                    "client_profiles",
+                    bearer_token=token,
+                    json_body=insert_body,
+                    prefer="return=representation",
+                )
+            except SupabaseRestError as exc:
+                if exc.status_code != 409:
+                    raise
+                rows = await client.request(
+                    "PATCH",
+                    "client_profiles",
+                    bearer_token=token,
+                    params={"user_id": f"eq.{current_user.id}"},
+                    json_body=update_body,
+                    prefer="return=representation",
+                )
     except SupabaseRestError as exc:
         raise _http_from_supabase(exc) from exc
-    return {"profile": rows[0] if isinstance(rows, list) and rows else body}
+    return {"profile": rows[0] if isinstance(rows, list) and rows else insert_body}
 
 
 @router.get("/client/projects")
@@ -1069,21 +1099,45 @@ async def create_project_submission(
                 detail="Deliverables can only be submitted on accepted or active projects.",
             )
 
-        rows = await client.request(
-            "POST",
-            "project_submissions",
-            bearer_token=token,
-            json_body={
-                "project_id": sel["project_id"],
-                "selection_id": sel["id"],
-                "client_user_id": sel["client_user_id"],
-                "freelancer_user_id": str(current_user.id),
-                "title": payload.title,
-                "summary": payload.summary,
-                "deliverable_url": payload.deliverable_url,
-            },
-            prefer="return=representation",
-        )
+        submission_body: dict[str, Any] = {
+            "project_id": sel["project_id"],
+            "selection_id": sel["id"],
+            "client_user_id": sel["client_user_id"],
+            "freelancer_user_id": str(current_user.id),
+            "title": payload.title,
+            "summary": payload.summary,
+            "deliverable_url": payload.deliverable_url,
+        }
+        if payload.milestone_id:
+            submission_body["milestone_id"] = str(payload.milestone_id)
+        if payload.previous_submission_id:
+            submission_body["previous_submission_id"] = str(payload.previous_submission_id)
+        if payload.attachment_ids:
+            submission_body["attachment_ids"] = [str(aid) for aid in payload.attachment_ids]
+
+        try:
+            rows = await client.request(
+                "POST",
+                "project_submissions",
+                bearer_token=token,
+                json_body=submission_body,
+                prefer="return=representation",
+            )
+        except SupabaseRestError as col_exc:
+            # Backward compatibility before Round 3 migration adds optional revision/attachment columns.
+            msg = str(col_exc).lower()
+            if col_exc.status_code == 400 and ("previous_submission_id" in msg or "attachment_ids" in msg or "column" in msg):
+                submission_body.pop("previous_submission_id", None)
+                submission_body.pop("attachment_ids", None)
+                rows = await client.request(
+                    "POST",
+                    "project_submissions",
+                    bearer_token=token,
+                    json_body=submission_body,
+                    prefer="return=representation",
+                )
+            else:
+                raise
     except SupabaseRestError as exc:
         raise _http_from_supabase(exc) from exc
     return {"submission": rows[0] if isinstance(rows, list) and rows else {}}

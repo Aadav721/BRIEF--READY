@@ -228,3 +228,25 @@ class SupabaseRestClient:
 
         if response.status_code not in (200, 204, 404):
             raise self._map_http_error(response, "Storage delete")
+
+    async def download_storage_object(
+        self,
+        *,
+        bucket: str,
+        storage_path: str,
+        bearer_token: str,
+        max_bytes: int = 5 * 1024 * 1024,
+    ) -> bytes:
+        """Download a private Storage object strictly under the caller's JWT (RLS enforced)."""
+        safe_path = "/".join(quote(part, safe="") for part in storage_path.split("/"))
+        url = f"{self._base_url}/storage/v1/object/authenticated/{quote(bucket, safe='')}/{safe_path}"
+        headers = self._headers(bearer_token=bearer_token)
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.get(url, headers=headers)
+        except httpx.HTTPError as exc:
+            logger.warning("Supabase Storage download failure (type=%s)", type(exc).__name__)
+            raise SupabaseRestError("Unable to read stored file.", status_code=503) from exc
+        if response.status_code >= 400:
+            raise self._map_http_error(response, "Storage download")
+        return response.content[: max_bytes + 1]

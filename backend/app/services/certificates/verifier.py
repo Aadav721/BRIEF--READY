@@ -263,6 +263,15 @@ def _extract_fields_from_text(text: str, claimed_url: str | None) -> ExtractedCe
         if month_match:
             issue_date_str = month_match.group(1)
 
+    expiry_date_str = None
+    exp_match = re.search(
+        r"(?:expir(?:es|y|ation)|valid\s+(?:until|thru|through))\s*[:#\-]?\s*(20\d{2}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+20\d{2})",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if exp_match:
+        expiry_date_str = exp_match.group(1).strip()
+
     url_found = claimed_url
     if not url_found:
         url_match = re.search(r"https://[^\s)>\]]+", cleaned)
@@ -297,6 +306,7 @@ def _extract_fields_from_text(text: str, claimed_url: str | None) -> ExtractedCe
         issuing_organization=issuer,
         certificate_title=title,
         issue_date=issue_date_str,
+        expiry_date=expiry_date_str,
         credential_id=cred_id,
         issuer_verification_url=url_found,
         extraction_notes=notes,
@@ -731,7 +741,16 @@ def analyze_certificate_bytes(
     has_mismatch = any(c.status == "MISMATCH" for c in consistency)
     has_warning = any(t.severity == "WARNING" for t in tamper_signals)
 
-    if not has_text and not has_issuer_evidence and not (claimed_credential_id and claimed_credential_id.strip()):
+    is_expired = bool(claimed_expiry_date and claimed_expiry_date < date.today())
+    if is_expired:
+        decision = "EXPIRED"
+        method_label = "Expired credential"
+        summary = (
+            f"Submitted expiry date ({claimed_expiry_date.isoformat()}) is in the past. "
+            "Marked EXPIRED — upload a renewed credential if available."
+        )
+        reasons.append("Supplied expiry date has already passed.")
+    elif not has_text and not has_issuer_evidence and not (claimed_credential_id and claimed_credential_id.strip()):
         decision = "UNVERIFIED"
         method_label = "Insufficient evidence"
         summary = (

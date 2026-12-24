@@ -8,12 +8,15 @@ import Toast from "@/components/common/Toast";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { listSelections } from "@/lib/api";
 import { createPortfolioItem, deletePortfolioItem, listPortfolioItems, updatePortfolioItem } from "@/lib/collabApi";
+import { enhancePortfolioWithAI } from "@/lib/round3Api";
 
 function PortfolioContent() {
   const { getAccessToken } = useAuth();
   const [items, setItems] = useState([]);
   const [completedProjects, setCompletedProjects] = useState([]);
   const [form, setForm] = useState({ title: "", description: "", external_url: "", skillsText: "", source_project_id: "", visibility: "PRIVATE" });
+  const [aiDraft, setAiDraft] = useState(null);
+  const [enhancing, setEnhancing] = useState(false);
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((type, message) => {
@@ -49,6 +52,32 @@ function PortfolioContent() {
     refresh();
   };
 
+  const handleEnhance = async () => {
+    if (!form.title.trim()) { notify("error", "Enter a title before running AI enhancement."); return; }
+    setEnhancing(true);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await enhancePortfolioWithAI({
+        title: form.title.trim(),
+        description: form.description,
+        skills: form.skillsText.split(",").map((s) => s.trim()).filter(Boolean),
+      }, token);
+      if (!res.ok) { notify("error", res.error || "AI enhancement failed."); return; }
+      setAiDraft(res.data?.suggestion || null);
+      notify("success", "AI draft ready — review and click Apply before saving.");
+    } finally {
+      setEnhancing(false);
+    }
+  };
+
+  const applyAiDraft = () => {
+    if (!aiDraft) return;
+    setForm((p) => ({ ...p, description: aiDraft.improved_description || p.description }));
+    setAiDraft(null);
+    notify("success", "Suggestion applied to form (not saved yet). Review and click Save.");
+  };
+
   const toggleVisibility = async (item) => {
     const token = await getAccessToken();
     if (!token) return;
@@ -77,8 +106,29 @@ function PortfolioContent() {
             </select>
           </div>
           <div className="form-group brief-span-full"><label className="form-label">Description</label><textarea className="text-area" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-          <div className="brief-span-full"><button type="submit" className="btn btn--primary btn--sm">Save Portfolio Item</button></div>
+          <div className="brief-span-full platform-inline-actions">
+            <button type="submit" className="btn btn--primary btn--sm">Save Portfolio Item</button>
+            <button type="button" className="btn btn--secondary btn--sm" disabled={enhancing} onClick={handleEnhance}>
+              {enhancing ? "Enhancing…" : "Enhance with AI"}
+            </button>
+          </div>
         </form>
+        {aiDraft && (
+          <div className="report-panel analysis-stack" style={{ marginTop: "0.85rem" }}>
+            <div className="req-section__title-row">
+              <strong>Editable AI Suggestion (Not Saved Yet)</strong>
+              <StatusBadge label="Review Required" variant="unclear" className="status-badge--compact" />
+            </div>
+            <p className="card-subtitle"><strong>Summary:</strong> {aiDraft.project_summary}</p>
+            <textarea className="text-area" rows={3} value={aiDraft.improved_description} onChange={(e) => setAiDraft((p) => ({ ...p, improved_description: e.target.value }))} />
+            {aiDraft.skill_explanations?.length > 0 && <p className="card-subtitle"><strong>Skill Highlights:</strong> {aiDraft.skill_explanations.join(" · ")}</p>}
+            {aiDraft.grammar_notes?.length > 0 && <p className="card-subtitle"><strong>Edits Made:</strong> {aiDraft.grammar_notes.join(" · ")}</p>}
+            <div className="platform-inline-actions">
+              <button type="button" className="btn btn--primary btn--sm" onClick={applyAiDraft}>Apply to Form</button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAiDraft(null)}>Discard</button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="card">

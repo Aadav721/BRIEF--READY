@@ -219,6 +219,55 @@ async def upload_and_analyze_certificate(
         claimed_verification_url=clean_url,
     )
 
+    # Optional Gemini OCR fallback strictly for scanned PDFs/images with no readable embedded text.
+    # NEVER alters verification_status to VERIFIED and NEVER rejects automatically.
+    if (
+        report.status_decision not in ("REJECTED",)
+        and report.ocr_method in ("none_image_or_scanned_pdf", "image_ocr_not_configured")
+        and request.app.state.settings.is_ai_configured
+    ):
+        from app.services.ai.round3_ai import extract_certificate_fields_with_gemini_ocr
+
+        mime_guess, _ = detect_magic_mime(file_bytes)
+        if mime_guess:
+            ocr_ai = await extract_certificate_fields_with_gemini_ocr(
+                request.app.state.settings,
+                file_bytes=file_bytes,
+                mime_type=mime_guess,
+            )
+            if ocr_ai is not None:
+                ef = report.extracted_fields
+                if not ef.holder_name and ocr_ai.holder_name:
+                    ef.holder_name = ocr_ai.holder_name
+                if not ef.issuing_organization and ocr_ai.issuing_organization:
+                    ef.issuing_organization = ocr_ai.issuing_organization
+                if not ef.certificate_title and ocr_ai.certificate_title:
+                    ef.certificate_title = ocr_ai.certificate_title
+                if not ef.credential_id and ocr_ai.credential_id:
+                    ef.credential_id = ocr_ai.credential_id
+                if not ef.issue_date and ocr_ai.issue_date:
+                    ef.issue_date = ocr_ai.issue_date
+                if not ef.expiry_date and ocr_ai.expiry_date:
+                    ef.expiry_date = ocr_ai.expiry_date
+                ef.extraction_notes.append(
+                    "Gemini multimodal OCR fallback ran on scanned/image content. "
+                    "Extracted fields are unverified hints only — NOT proof of authenticity."
+                )
+                report.ocr_method = f"{report.ocr_method}+gemini_ocr_fallback"
+                if report.status_decision == "UNVERIFIED" and (ef.credential_id or ef.issuing_organization):
+                    report.status_decision = "PENDING"
+                    report.verification_method_label = "Pending manual & issuer review"
+                # Flag EXPIRED if extracted expiry_date is clearly an ISO past date and none was claimed.
+                if not parsed_expiry and ef.expiry_date:
+                    try:
+                        ext_exp = date.fromisoformat(ef.expiry_date[:10])
+                        if ext_exp < date.today():
+                            report.status_decision = "EXPIRED"
+                            report.verification_method_label = "Expired credential (OCR date)"
+                            report.reasons.append(f"Extracted expiry date ({ext_exp.isoformat()}) has passed.")
+                    except ValueError:
+                        pass
+
     # Objective REJECTED files (spoofed signature, corrupt container, PDF active script/JS payload)
     # are NOT uploaded to private Storage — return 422 with transparent rejection report.
     if report.status_decision == "REJECTED":

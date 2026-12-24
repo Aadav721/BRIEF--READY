@@ -9,7 +9,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AccountRole = Literal["client", "freelancer"]
-VerificationStatus = Literal["VERIFIED", "PENDING", "REJECTED", "UNVERIFIED"]
+IdentityRole = Literal["client", "freelancer", "admin"]
+VerificationStatus = Literal["VERIFIED", "PENDING", "REJECTED", "UNVERIFIED", "EXPIRED"]
 AvailabilityStatus = Literal["AVAILABLE", "LIMITED", "UNAVAILABLE"]
 CompanySize = Literal["", "solo", "2-10", "11-50", "51-200", "200+"]
 ProjectStatus = Literal[
@@ -70,7 +71,7 @@ class PlatformIdentityResponse(BaseModel):
     email: str | None = None
     display_name: str = ""
     avatar_url: str | None = None
-    account_role: AccountRole | None = None
+    account_role: IdentityRole | None = None
     identity_verification_status: VerificationStatus = "UNVERIFIED"
     admin_verification_persistence_enabled: bool = False
 
@@ -284,6 +285,9 @@ class ProjectSubmissionInput(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     summary: str = Field(..., min_length=10, max_length=5000)
     deliverable_url: str | None = None
+    milestone_id: UUID | None = None
+    previous_submission_id: UUID | None = None
+    attachment_ids: list[UUID] = Field(default_factory=list, max_length=10)
 
     @field_validator("title", "summary")
     @classmethod
@@ -339,6 +343,7 @@ class ExtractedCertificateFields(BaseModel):
     issuing_organization: str | None = None
     certificate_title: str | None = None
     issue_date: str | None = None
+    expiry_date: str | None = None
     credential_id: str | None = None
     issuer_verification_url: str | None = None
     extraction_notes: list[str] = Field(default_factory=list)

@@ -73,10 +73,24 @@ function OnboardingContent() {
               type="button"
               className="btn btn--primary"
               onClick={() =>
-                router.push(existingRole === "client" ? "/client/dashboard" : "/freelancer/dashboard")
+                router.push(
+                  existingRole === "client"
+                    ? "/client/dashboard"
+                    : existingRole === "freelancer"
+                      ? "/freelancer/dashboard"
+                      : "/admin"
+                )
               }
             >
-              <span>Go to {existingRole === "client" ? "Client" : "Freelancer"} Dashboard</span>
+              <span>
+                Go to{" "}
+                {existingRole === "client"
+                  ? "Client"
+                  : existingRole === "freelancer"
+                    ? "Freelancer"
+                    : "Admin"}{" "}
+                Dashboard
+              </span>
               <ArrowRightIcon size={16} />
             </button>
           </div>

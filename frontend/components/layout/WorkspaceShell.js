@@ -29,6 +29,7 @@ const AI_SIDEBAR_LINKS = [
 const CLIENT_SIDEBAR_LINKS = [
   { href: "/client/dashboard", label: "Overview", icon: LayoutGridIcon },
   { href: "/client/projects", label: "My Projects", icon: LayersIcon },
+  { href: "/client/execution", label: "Execution Plans", icon: LayersIcon },
   { href: "/client/estimator", label: "Cost Estimator", icon: FileTextIcon },
   { href: "/client/recommendations", label: "AI Matches & Compare", icon: SearchCheckIcon },
   { href: "/freelancers", label: "Find Freelancers", icon: SearchCheckIcon },
@@ -46,6 +47,7 @@ const FREELANCER_SIDEBAR_LINKS = [
   { href: "/freelancer/dashboard", label: "Overview", icon: LayoutGridIcon },
   { href: "/freelancer/matches", label: "Smart Matches", icon: SearchCheckIcon },
   { href: "/freelancer/projects", label: "Active Projects", icon: LayersIcon },
+  { href: "/freelancer/execution", label: "Execution Tasks", icon: LayersIcon },
   { href: "/freelancer/assistant", label: "Project Assistant", icon: FileTextIcon },
   { href: "/freelancer/planner", label: "Work Planner", icon: LayersIcon },
   { href: "/freelancer/messages", label: "Messages & Files", icon: FileTextIcon },
@@ -70,7 +72,9 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
       ? CLIENT_SIDEBAR_LINKS
       : accountRole === "freelancer"
         ? FREELANCER_SIDEBAR_LINKS
-        : [{ href: "/onboarding", label: "Choose Role", icon: ShieldCheckIcon }];
+        : accountRole === "admin"
+          ? [{ href: "/admin", label: "Admin Console", icon: ShieldCheckIcon }]
+          : [{ href: "/onboarding", label: "Choose Role", icon: ShieldCheckIcon }];
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [apiState, setApiState] = useState("connecting");
@@ -162,7 +166,9 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
               ? "Client Portal"
               : accountRole === "freelancer"
                 ? "Freelancer Portal"
-                : "Collaboration Portal"}
+                : accountRole === "admin"
+                  ? "Admin Governance"
+                  : "Collaboration Portal"}
           </span>
           {portalLinks.map(({ href, label, icon: Icon }) => {
             const isActive = pathname === href || pathname.startsWith(`${href}/`);

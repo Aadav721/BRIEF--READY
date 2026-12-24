@@ -25,7 +25,9 @@ export default function PublicNavbar() {
       ? "/client/dashboard"
       : platformProfile?.account_role === "freelancer"
         ? "/freelancer/dashboard"
-        : "/dashboard";
+        : platformProfile?.account_role === "admin"
+          ? "/admin"
+          : "/dashboard";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 90);

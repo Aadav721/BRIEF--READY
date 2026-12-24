@@ -18,6 +18,7 @@ import {
   listProjectMilestones,
   reviewMilestoneClient,
 } from "@/lib/collabApi";
+import { compareSubmissions, verifyDeliverableComprehensive } from "@/lib/round3Api";
 
 function MilestonesContent() {
   const { getAccessToken } = useAuth();
@@ -31,6 +32,8 @@ function MilestonesContent() {
   const [portReqs, setPortReqs] = useState([]);
   const [fbDraft, setFbDraft] = useState({});
   const [checking, setChecking] = useState(null);
+  const [verifying, setVerifying] = useState(null);
+  const [compareState, setCompareState] = useState({ prevId: "", latestId: "", busy: false, result: null });
   const [toast, setToast] = useState(null);
   const [form, setForm] = useState({ title: "", description: "", expectedText: "", start_date: "", due_date: "", client_instructions: "" });
 
@@ -131,6 +134,49 @@ function MilestonesContent() {
     }
   };
 
+  const handleComprehensiveVerify = async (sub) => {
+    setVerifying(sub.id);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await verifyDeliverableComprehensive({
+        project_id: projectId,
+        submission_id: sub.id,
+        milestone_id: sub.milestone_id || null,
+        submission_title: sub.title,
+        submission_summary: sub.summary,
+        submission_url: sub.deliverable_url || null,
+        attachment_ids: Array.isArray(sub.attachment_ids) ? sub.attachment_ids : [],
+      }, token);
+      if (!res.ok) { notify("error", res.error || "Comprehensive verification failed."); return; }
+      notify("success", `Comprehensive verification finished (${res.data?.verification?.overall_status || "NEEDS_REVIEW"}). Manual client review required.`);
+      loadDetail(projectId);
+    } finally {
+      setVerifying(null);
+    }
+  };
+
+  const handleCompareRevisions = async () => {
+    if (!compareState.prevId || !compareState.latestId || compareState.prevId === compareState.latestId) {
+      notify("error", "Select two different submissions to compare.");
+      return;
+    }
+    setCompareState((p) => ({ ...p, busy: true }));
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await compareSubmissions({
+        project_id: projectId,
+        previous_submission_id: compareState.prevId,
+        latest_submission_id: compareState.latestId,
+      }, token);
+      if (!res.ok) { notify("error", res.error || "Comparison failed."); return; }
+      setCompareState((p) => ({ ...p, result: res.data }));
+    } finally {
+      setCompareState((p) => ({ ...p, busy: false }));
+    }
+  };
+
   const handlePortfolioDecision = async (id, status) => {
     const token = await getAccessToken();
     if (!token) return;
@@ -212,26 +258,69 @@ function MilestonesContent() {
                 {submissions.map((s) => (
                   <li key={s.id} className="brief-item-row">
                     <div><strong>{s.title}</strong><p className="card-subtitle">{s.summary}</p></div>
-                    <button type="button" className="btn btn--secondary btn--sm" disabled={checking === s.id} onClick={() => handleAICheck(s)}>
-                      {checking === s.id ? "Checking…" : "Run AI Check"}
-                    </button>
+                    <div className="platform-inline-actions">
+                      <button type="button" className="btn btn--primary btn--sm" disabled={verifying === s.id} onClick={() => handleComprehensiveVerify(s)}>
+                        {verifying === s.id ? "Verifying…" : "Verify Deliverable"}
+                      </button>
+                      <button type="button" className="btn btn--secondary btn--sm" disabled={checking === s.id} onClick={() => handleAICheck(s)}>
+                        {checking === s.id ? "Checking…" : "Quick Check"}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
+            )}
+            {submissions.length >= 2 && (
+              <div className="project-subblock analysis-stack" style={{ marginTop: "0.85rem" }}>
+                <strong>Compare Submission Revisions</strong>
+                <div className="inline-add-form">
+                  <select aria-label="Previous submission" className="select-input" value={compareState.prevId} onChange={(e) => setCompareState((p) => ({ ...p, prevId: e.target.value }))}>
+                    <option value="">Previous revision…</option>
+                    {submissions.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                  </select>
+                  <select aria-label="Latest submission" className="select-input" value={compareState.latestId} onChange={(e) => setCompareState((p) => ({ ...p, latestId: e.target.value }))}>
+                    <option value="">Latest revision…</option>
+                    {submissions.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                  </select>
+                  <button type="button" className="btn btn--secondary btn--sm" disabled={compareState.busy} onClick={handleCompareRevisions}>
+                    {compareState.busy ? "Comparing…" : "Compare Revisions"}
+                  </button>
+                </div>
+                {compareState.result?.comparison && (
+                  <div className="report-panel analysis-stack">
+                    <p className="card-subtitle">{compareState.result.comparison.summary}</p>
+                    <p className="card-subtitle"><strong>Resolved:</strong> {(compareState.result.comparison.resolved_items || []).join("; ") || "None listed"}</p>
+                    <p className="card-subtitle"><strong>Still Open / Missing:</strong> {(compareState.result.comparison.still_missing_or_open || []).join("; ") || "None listed"}</p>
+                    <p className="card-subtitle"><strong>Inconsistencies:</strong> {(compareState.result.comparison.regressions_or_inconsistencies || []).join("; ") || "None detected"}</p>
+                  </div>
+                )}
+              </div>
             )}
             {aiReviews.length > 0 && (
               <div className="analysis-stack" style={{ marginTop: "1rem" }}>
                 {aiReviews.map((rev) => (
                   <div key={rev.id} className="report-panel analysis-stack">
-                    <div className="req-section__title-row"><strong>AI Review Report</strong><StatusBadge label="Manual Approval Required" variant="unclear" className="status-badge--compact" /></div>
+                    <div className="req-section__title-row">
+                      <strong>AI Review Report</strong>
+                      {rev.verification_summary_status && (
+                        <StatusBadge
+                          label={rev.verification_summary_status}
+                          variant={rev.verification_summary_status === "PASS" ? "confirmed" : rev.verification_summary_status === "MISSING" ? "unavailable" : "unclear"}
+                          className="status-badge--compact"
+                        />
+                      )}
+                      <StatusBadge label="Manual Approval Required" variant="unclear" className="status-badge--compact" />
+                    </div>
                     <p className="card-subtitle">{rev.summary}</p>
+                    {rev.inconsistencies?.length > 0 && <p className="card-subtitle"><strong>Inconsistencies:</strong> {rev.inconsistencies.join(" · ")}</p>}
+                    {rev.recommendations?.length > 0 && <p className="card-subtitle"><strong>Recommendations:</strong> {rev.recommendations.join(" · ")}</p>}
                     {rev.requirement_checks?.length > 0 && (
                       <div className="compare-table-wrap">
                         <table className="compare-table">
-                          <thead><tr><th>Requirement</th><th>Expected</th><th>Evidence</th><th>AI Review</th><th>Issue</th><th>Suggested Action</th></tr></thead>
+                          <thead><tr><th>Requirement</th><th>Status</th><th>Expected</th><th>Evidence</th><th>AI Review</th><th>Issue</th><th>Suggested Action</th></tr></thead>
                           <tbody>
                             {rev.requirement_checks.map((r, i) => (
-                              <tr key={i}><td>{r.requirement}</td><td>{r.expected_result}</td><td>{r.submitted_evidence}</td><td>{r.ai_review}</td><td>{r.potential_issue}</td><td>{r.suggested_action}</td></tr>
+                              <tr key={i}><td>{r.requirement}</td><td><strong>{r.status || "NEEDS_REVIEW"}</strong></td><td>{r.expected_result}</td><td>{r.submitted_evidence}</td><td>{r.ai_review}</td><td>{r.potential_issue}</td><td>{r.suggested_action}</td></tr>
                             ))}
                           </tbody>
                         </table>

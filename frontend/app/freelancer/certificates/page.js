@@ -14,11 +14,12 @@ import {
   uploadCertificateWithProgress,
 } from "@/lib/api";
 import { ShieldCheckIcon, TrashIcon, RefreshIcon } from "@/components/common/Icons";
+import CredibilityPanel from "@/components/trust/CredibilityPanel";
 
 function badgeVariant(status) {
   if (status === "VERIFIED") return "connected";
   if (status === "PENDING") return "connecting";
-  if (status === "REJECTED") return "unavailable";
+  if (status === "REJECTED" || status === "EXPIRED") return "unavailable";
   return "neutral";
 }
 
@@ -471,6 +472,7 @@ export default function FreelancerCertificatesPage() {
               </div>
             )}
           </section>
+          <CredibilityPanel selfMode />
         </div>
       )}
       <Toast toast={toast} onDismiss={() => setToast(null)} />

@@ -12,6 +12,7 @@ import {
   listClientProjects,
   selectFreelancerForProject,
 } from "@/lib/api";
+import CredibilityPanel from "@/components/trust/CredibilityPanel";
 
 function certVariant(status) {
   if (status === "VERIFIED") return "connected";
@@ -121,6 +122,8 @@ export default function FreelancerDetailPage() {
               </div>
             </div>
           </section>
+
+          <CredibilityPanel freelancerId={freelancerId} />
 
           {role === "client" && projects.length > 0 && (
             <section className="card">

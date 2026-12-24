@@ -7,9 +7,17 @@ import StatusBadge from "@/components/common/StatusBadge";
 export default function RoleGuard({ requiredRole, children }) {
   const { loading, profileLoading, platformProfile } = useAuth();
   const actualRole = platformProfile?.account_role ?? null;
-  const requiredLabel = requiredRole === "client" ? "Client" : "Freelancer";
-  const actualLabel = actualRole === "client" ? "Client" : "Freelancer";
-  const ownDashboard = actualRole === "client" ? "/client/dashboard" : "/freelancer/dashboard";
+  const labelFor = (r) => (r === "client" ? "Client" : r === "freelancer" ? "Freelancer" : r === "admin" ? "Administrator" : "User");
+  const requiredLabel = labelFor(requiredRole);
+  const actualLabel = labelFor(actualRole);
+  const ownDashboard =
+    actualRole === "client"
+      ? "/client/dashboard"
+      : actualRole === "freelancer"
+        ? "/freelancer/dashboard"
+        : actualRole === "admin"
+          ? "/admin"
+          : "/dashboard";
 
   if (loading || profileLoading) {
     return (
@@ -20,6 +28,16 @@ export default function RoleGuard({ requiredRole, children }) {
   }
 
   if (!actualRole) {
+    if (requiredRole === "admin") {
+      return (
+        <section className="card" role="alert">
+          <h2 className="card-title">Administrator Access Required</h2>
+          <p className="card-subtitle">
+            This console is restricted to authorized BriefReady administrators. Admin roles cannot be self-assigned.
+          </p>
+        </section>
+      );
+    }
     return (
       <section className="card" role="alert">
         <div className="card-header">

@@ -54,6 +54,16 @@ from app.services.ai.platform_ai import (
     score_opportunity_match,
     suggest_planner_tasks,
 )
+from app.schemas.round3 import (
+    DeliverableVerifyInput,
+    PortfolioEnhanceInput,
+    SubmissionCompareInput,
+)
+from app.services.ai.round3_ai import (
+    compare_submissions_ai,
+    enhance_portfolio_content_ai,
+    verify_deliverable_comprehensive_ai,
+)
 from app.services.certificates.verifier import sanitize_filename
 
 router = APIRouter(prefix="/api/v1/collab", tags=["collaboration"])
@@ -316,6 +326,249 @@ async def list_deliverable_ai_reviews(
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
     return {"reviews": rows if isinstance(rows, list) else []}
+
+
+def _extract_attachment_text(data: bytes, mime_type: str) -> str:
+    """Safely extract bounded readable text from PDF/TXT/MD/CSV attachments (no binary fabrication)."""
+    if mime_type in ("text/plain", "text/markdown", "text/csv"):
+        if b"\x00" in data[:4096]:
+            return ""
+        return data[:32000].decode("utf-8", errors="replace").strip()[:3000]
+    if mime_type == "application/pdf":
+        import io
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(data), strict=False)
+            if reader.is_encrypted:
+                return ""
+            chunks = []
+            for idx in range(min(len(reader.pages), 6)):
+                txt = reader.pages[idx].extract_text() or ""
+                if txt.strip():
+                    chunks.append(txt.strip())
+            return "\n".join(chunks)[:3000]
+        except Exception:
+            return ""
+    return ""
+
+
+@router.post("/ai/verify-deliverable", status_code=status.HTTP_201_CREATED)
+async def ai_verify_deliverable_comprehensive(
+    payload: DeliverableVerifyInput,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer),
+) -> dict[str, Any]:
+    """Improvement 2: comprehensive deliverable verification using brief + milestone + private attachment text."""
+    client = _rest(request)
+    await _require(client, current_user, token, "client")
+    try:
+        proj_rows = await client.request(
+            "GET",
+            "client_projects",
+            bearer_token=token,
+            params={"id": f"eq.{payload.project_id}", "client_user_id": f"eq.{current_user.id}", "select": "*"},
+        )
+        if not isinstance(proj_rows, list) or not proj_rows:
+            raise HTTPException(status_code=404, detail="Project not found.")
+        proj = proj_rows[0]
+        ms_data = None
+        if payload.milestone_id:
+            ms_rows = await client.request(
+                "GET",
+                "project_milestones",
+                bearer_token=token,
+                params={"id": f"eq.{payload.milestone_id}", "project_id": f"eq.{payload.project_id}", "select": "*"},
+            )
+            ms_data = ms_rows[0] if isinstance(ms_rows, list) and ms_rows else None
+
+        evidence_sources: list[dict[str, str]] = []
+        if payload.attachment_ids:
+            for att_id in payload.attachment_ids[:6]:
+                att_rows = await client.request(
+                    "GET",
+                    "project_attachments",
+                    bearer_token=token,
+                    params={
+                        "id": f"eq.{att_id}",
+                        "project_id": f"eq.{payload.project_id}",
+                        "select": "id,original_filename,mime_type,storage_path",
+                    },
+                )
+                if not isinstance(att_rows, list) or not att_rows:
+                    continue
+                att = att_rows[0]
+                mime = str(att.get("mime_type") or "")
+                raw = await client.download_storage_object(
+                    bucket="project-attachments",
+                    storage_path=att["storage_path"],
+                    bearer_token=token,
+                    max_bytes=5 * 1024 * 1024,
+                )
+                excerpt = _extract_attachment_text(raw, mime)
+                evidence_sources.append({
+                    "filename": str(att.get("original_filename") or "attachment"),
+                    "mime_type": mime,
+                    "excerpt": excerpt or "(Binary/image or non-readable file — requires manual visual inspection.)",
+                })
+    except SupabaseRestError as exc:
+        raise _http_err(exc) from exc
+
+    try:
+        out, model_name = await verify_deliverable_comprehensive_ai(
+            request.app.state.settings,
+            approved_brief=proj.get("approved_brief_snapshot") or proj.get("brief_snapshot"),
+            project_title=proj.get("title") or "",
+            project_description=proj.get("description") or "",
+            milestone=ms_data,
+            submission_title=payload.submission_title,
+            submission_summary=payload.submission_summary,
+            submission_url=payload.submission_url,
+            extracted_attachments=evidence_sources,
+        )
+    except Exception as exc:
+        raise _ai_http_err(exc) from exc
+
+    base_record: dict[str, Any] = {
+        "project_id": str(payload.project_id),
+        "submission_id": str(payload.submission_id) if payload.submission_id else None,
+        "milestone_id": str(payload.milestone_id) if payload.milestone_id else None,
+        "client_user_id": str(current_user.id),
+        "summary": out.summary[:2000],
+        "requirement_checks": [r.model_dump() for r in out.requirement_checks[:30]],
+        "missing_items": out.missing_items[:20],
+        "manual_inspection_items": out.manual_inspection_items[:20],
+        "provider_name": "gemini",
+        "model_name": model_name,
+        "ai_cannot_auto_approve": True,
+    }
+    extended_record = {
+        **base_record,
+        "verification_summary_status": out.overall_status,
+        "inconsistencies": out.inconsistencies[:20],
+        "recommendations": out.improvement_recommendations[:20],
+        "evidence_sources": [{"filename": e["filename"], "mime_type": e["mime_type"]} for e in evidence_sources],
+    }
+    saved: dict[str, Any] = extended_record
+    try:
+        rows = await client.request(
+            "POST",
+            "deliverable_ai_reviews",
+            bearer_token=token,
+            json_body=extended_record,
+            prefer="return=representation",
+        )
+        if isinstance(rows, list) and rows:
+            saved = rows[0]
+    except SupabaseRestError as exc:
+        msg = str(exc).lower()
+        if exc.status_code == 400 and ("verification_summary_status" in msg or "inconsistencies" in msg or "column" in msg):
+            rows = await client.request(
+                "POST",
+                "deliverable_ai_reviews",
+                bearer_token=token,
+                json_body=base_record,
+                prefer="return=representation",
+            )
+            if isinstance(rows, list) and rows:
+                saved = {
+                    **rows[0],
+                    "verification_summary_status": out.overall_status,
+                    "inconsistencies": out.inconsistencies[:20],
+                    "recommendations": out.improvement_recommendations[:20],
+                    "evidence_sources": extended_record["evidence_sources"],
+                }
+        else:
+            raise _http_err(exc) from exc
+
+    return {
+        "review": saved,
+        "verification": out.model_dump(),
+        "evidence_sources": [{"filename": e["filename"], "mime_type": e["mime_type"]} for e in evidence_sources],
+        "disclaimer": "AI verification is assistive only and never approves or rejects work. Manual client judgement is required.",
+    }
+
+
+@router.post("/ai/compare-submissions")
+async def ai_compare_submissions(
+    payload: SubmissionCompareInput,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer),
+) -> dict[str, Any]:
+    """Client-only revision diff comparing previous and latest submissions."""
+    client = _rest(request)
+    await _require(client, current_user, token, "client")
+    try:
+        proj_rows = await client.request(
+            "GET",
+            "client_projects",
+            bearer_token=token,
+            params={"id": f"eq.{payload.project_id}", "client_user_id": f"eq.{current_user.id}", "select": "id,approved_brief_snapshot,brief_snapshot"},
+        )
+        if not isinstance(proj_rows, list) or not proj_rows:
+            raise HTTPException(status_code=404, detail="Project not found.")
+        prev_rows = await client.request(
+            "GET",
+            "project_submissions",
+            bearer_token=token,
+            params={"id": f"eq.{payload.previous_submission_id}", "project_id": f"eq.{payload.project_id}", "select": "*"},
+        )
+        latest_rows = await client.request(
+            "GET",
+            "project_submissions",
+            bearer_token=token,
+            params={"id": f"eq.{payload.latest_submission_id}", "project_id": f"eq.{payload.project_id}", "select": "*"},
+        )
+        if not (isinstance(prev_rows, list) and prev_rows and isinstance(latest_rows, list) and latest_rows):
+            raise HTTPException(status_code=404, detail="One or both submissions were not found for this project.")
+    except SupabaseRestError as exc:
+        raise _http_err(exc) from exc
+
+    try:
+        out, model_name = await compare_submissions_ai(
+            request.app.state.settings,
+            approved_brief=proj_rows[0].get("approved_brief_snapshot") or proj_rows[0].get("brief_snapshot"),
+            previous_submission=prev_rows[0],
+            latest_submission=latest_rows[0],
+        )
+    except Exception as exc:
+        raise _ai_http_err(exc) from exc
+    return {
+        "comparison": out.model_dump(),
+        "model": model_name,
+        "previous_submission": prev_rows[0],
+        "latest_submission": latest_rows[0],
+        "disclaimer": "Assistive comparison only — does not approve or reject either submission.",
+    }
+
+
+@router.post("/ai/enhance-portfolio")
+async def ai_enhance_portfolio_item(
+    payload: PortfolioEnhanceInput,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer),
+) -> dict[str, Any]:
+    """Phase 5E: One-click Gemini portfolio writing improvement (returns draft; never auto-saves)."""
+    client = _rest(request)
+    await _require(client, current_user, token, "freelancer")
+    try:
+        out, model_name = await enhance_portfolio_content_ai(
+            request.app.state.settings,
+            title=payload.title,
+            description=payload.description,
+            skills=payload.skills,
+            project_context=payload.project_context,
+        )
+    except Exception as exc:
+        raise _ai_http_err(exc) from exc
+    return {
+        "suggestion": out.model_dump(),
+        "model": model_name,
+        "disclaimer": "Draft suggestion only — review and edit before saving. Never fabricates qualifications or experience.",
+    }
 
 
 # ── AI: Freelancer Project Understanding Assistant & Task Planner Suggest ────

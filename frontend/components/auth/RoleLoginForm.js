@@ -83,6 +83,12 @@ function RoleLoginFormInner({ expectedRole }) {
       }
 
       const actualRole = idRes.data.account_role;
+      if (actualRole === "admin") {
+        await refreshPlatformProfile();
+        router.replace("/admin");
+        router.refresh();
+        return;
+      }
       if (actualRole && actualRole !== expectedRole) {
         await supabase.auth.signOut();
         setError(
@@ -137,7 +143,7 @@ function RoleLoginFormInner({ expectedRole }) {
     >
       {googleEnabled && (
         <>
-          <GoogleSignInButton next={targetDashboard} onError={setError} />
+          <GoogleSignInButton next={`/onboarding?intent=${expectedRole}`} onError={setError} />
           <div className="auth-divider" aria-hidden="true">
             <span>or continue with email</span>
           </div>

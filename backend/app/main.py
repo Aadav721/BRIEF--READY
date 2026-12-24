@@ -15,7 +15,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routes import analysis, auth, certificates, collaboration, health, platform
+from app.api.routes import (
+    admin,
+    analysis,
+    auth,
+    calendar,
+    certificates,
+    collaboration,
+    execution,
+    health,
+    platform,
+    trust,
+)
 from app.core.config import Settings, get_settings
 from app.core.logging_config import configure_logging
 from app.db.supabase import SupabaseClientManager
@@ -142,6 +153,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(platform.router)
     application.include_router(certificates.router)
     application.include_router(collaboration.router)
+    application.include_router(execution.router)
+    application.include_router(trust.router)
+    application.include_router(admin.router)
+    application.include_router(calendar.router)
     _emit_startup_stage(
         "app_ready",
         routes=len(application.routes),

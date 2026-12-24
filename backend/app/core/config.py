@@ -87,6 +87,13 @@ class Settings(BaseSettings):
     supabase_jwt_algorithms: str = "ES256,RS256"
     supabase_jwks_cache_ttl_seconds: int = Field(default=600, ge=60, le=3600)
 
+    # Google Calendar OAuth (optional, server-side only; never exposed to frontend)
+    google_calendar_client_id: str = ""
+    google_calendar_client_secret: SecretStr | None = None
+    google_calendar_redirect_uri: str = ""
+    calendar_token_encryption_key: SecretStr | None = None
+    frontend_base_url: str = "http://localhost:3000"
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated or JSON-array CORS origins into a clean list."""
@@ -204,6 +211,16 @@ class Settings(BaseSettings):
             self.supabase_publishable_key
         )
         return _is_real_url(self.supabase_url) and has_key
+
+    @property
+    def is_google_calendar_configured(self) -> bool:
+        """True only when Google Calendar OAuth credentials and token encryption key are configured."""
+        return (
+            bool(self.google_calendar_client_id.strip())
+            and _is_real_secret(self.google_calendar_client_secret)
+            and _is_real_url(self.google_calendar_redirect_uri)
+            and _is_real_secret(self.calendar_token_encryption_key)
+        )
 
 
 @lru_cache

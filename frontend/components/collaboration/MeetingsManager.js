@@ -6,6 +6,7 @@ import Toast from "@/components/common/Toast";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { listSelections } from "@/lib/api";
 import { listMeetings, proposeMeeting, updateMeeting } from "@/lib/collabApi";
+import { connectGoogleCalendar, disconnectGoogleCalendar, downloadMeetingIcsFile, getCalendarStatus } from "@/lib/round3Api";
 
 function mtgVariant(st) {
   if (st === "ACCEPTED" || st === "COMPLETED") return "confirmed";
@@ -18,6 +19,7 @@ export default function MeetingsManager() {
   const { getAccessToken } = useAuth();
   const [meetings, setMeetings] = useState([]);
   const [selections, setSelections] = useState([]);
+  const [calStatus, setCalStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
@@ -40,8 +42,9 @@ export default function MeetingsManager() {
   const refresh = useCallback(async () => {
     const token = await getAccessToken();
     if (!token) return;
-    const [mRes, sRes] = await Promise.all([listMeetings(token), listSelections(token)]);
+    const [mRes, sRes, cRes] = await Promise.all([listMeetings(token), listSelections(token), getCalendarStatus(token)]);
     if (mRes.ok) setMeetings(mRes.data?.meetings || []);
+    if (cRes.ok) setCalStatus(cRes.data);
     if (sRes.ok) {
       const list = sRes.data?.selections || [];
       setSelections(list);
@@ -92,6 +95,28 @@ export default function MeetingsManager() {
 
   return (
     <div className="analysis-stack">
+      <section className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">External Calendar Sync</h2>
+            <p className="card-subtitle">
+              {calStatus?.connected
+                ? `Google Calendar connected${calStatus.account_email ? ` (${calStatus.account_email})` : ""}.`
+                : calStatus?.setup_hint || "Universal .ics calendar export is available on every meeting."}
+            </p>
+          </div>
+          <div className="platform-inline-actions">
+            {calStatus?.connected ? (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { const tok = await getAccessToken(); if (tok) { await disconnectGoogleCalendar(tok); notify("success", "Google Calendar disconnected."); refresh(); } }}>Disconnect Google Calendar</button>
+            ) : calStatus?.google_oauth_configured ? (
+              <button type="button" className="btn btn--secondary btn--sm" onClick={async () => { const tok = await getAccessToken(); if (!tok) return; const r = await connectGoogleCalendar(window.location.pathname, tok); if (r.ok && r.data?.auth_url) window.location.href = r.data.auth_url; else notify("error", r.error || "Unable to connect calendar."); }}>Connect Google Calendar</button>
+            ) : (
+              <StatusBadge label=".ics Export Ready" variant="connected" className="status-badge--compact" />
+            )}
+          </div>
+        </div>
+      </section>
+
       <section className="card">
         <h2 className="card-title">Propose a Project Meeting</h2>
         {selections.length === 0 ? (
@@ -165,6 +190,7 @@ export default function MeetingsManager() {
                         <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleStatus(m.id, "CANCELLED")}>Cancel</button>
                       </>
                     )}
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { const tok = await getAccessToken(); if (!tok) return; const r = await downloadMeetingIcsFile(m.id, tok); if (!r.ok) notify("error", r.error || "Export failed."); }}>Export .ics</button>
                   </div>
                 </div>
                 {m.agenda && <p className="card-subtitle" style={{ marginTop: "0.35rem" }}>{m.agenda}</p>}

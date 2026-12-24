@@ -502,3 +502,30 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
     assert.equal(isProtectedWorkspacePath(`/freelancer/${r}`), true);
   }
 });
+
+test("Round 3 admin console protection, role separation, and execution routes", () => {
+  assert.equal(isProtectedWorkspacePath("/admin"), true);
+  assert.equal(isProtectedWorkspacePath("/admin/disputes"), true);
+
+  const roleGuard = readFileSync(new URL("../components/auth/RoleGuard.js", import.meta.url), "utf8");
+  assert.match(roleGuard, /requiredRole === "admin"/);
+  assert.match(roleGuard, /Admin roles cannot be self-assigned/i);
+
+  const workspaceShell = readFileSync(new URL("../components/layout/WorkspaceShell.js", import.meta.url), "utf8");
+  assert.match(workspaceShell, /\/client\/execution/);
+  assert.match(workspaceShell, /\/freelancer\/execution/);
+  assert.match(workspaceShell, /accountRole === "admin"/);
+
+  const adminPage = readFileSync(new URL("../app/admin/page.js", import.meta.url), "utf8");
+  assert.match(adminPage, /<RoleGuard requiredRole="admin">/);
+
+  const clientExec = readFileSync(new URL("../app/client/execution/page.js", import.meta.url), "utf8");
+  assert.match(clientExec, /<RoleGuard requiredRole="client">/);
+
+  const freelancerExec = readFileSync(new URL("../app/freelancer/execution/page.js", import.meta.url), "utf8");
+  assert.match(freelancerExec, /<RoleGuard requiredRole="freelancer">/);
+  assert.doesNotMatch(freelancerExec, /href="\/create"|href="\/analysis"|href="\/brief"|analyzeProjectRequest/);
+
+  const roleLogin = readFileSync(new URL("../components/auth/RoleLoginForm.js", import.meta.url), "utf8");
+  assert.match(roleLogin, /next=\{`\/onboarding\?intent=\$\{expectedRole\}`\}/);
+});

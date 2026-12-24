@@ -11,7 +11,9 @@ export default function HeroSignInBar() {
       ? "/client/dashboard"
       : platformProfile?.account_role === "freelancer"
         ? "/freelancer/dashboard"
-        : "/dashboard";
+        : platformProfile?.account_role === "admin"
+          ? "/admin"
+          : "/dashboard";
 
   if (user) {
     return (

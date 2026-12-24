@@ -18,6 +18,7 @@ import {
   respondToProjectInvitation,
   updateFreelancerProjectProgress,
 } from "@/lib/api";
+import { listProjectMilestones, updateMilestoneFreelancer } from "@/lib/collabApi";
 
 const WORKFLOW_STEPS = [
   "Available Projects",
@@ -45,6 +46,8 @@ function FreelancerProjectsContent() {
   const [selections, setSelections] = useState([]);
   const [subsBySelection, setSubsBySelection] = useState({});
   const [msgsBySelection, setMsgsBySelection] = useState({});
+  const [milestonesByProject, setMilestonesByProject] = useState({});
+  const [msDraft, setMsDraft] = useState({});
   const [responseNote, setResponseNote] = useState({});
   const [progressDraft, setProgressDraft] = useState({});
   const [subDraft, setSubDraft] = useState({});
@@ -79,7 +82,7 @@ function FreelancerProjectsContent() {
       });
       setProgressDraft((prev) => ({ ...nextProgress, ...prev }));
 
-      const [subEntries, msgEntries] = await Promise.all([
+      const [subEntries, msgEntries, msEntries] = await Promise.all([
         Promise.all(
           sels.map(async (s) => {
             const sr = await listProjectSubmissions(s.id, token);
@@ -92,9 +95,16 @@ function FreelancerProjectsContent() {
             return [s.id, mr.ok && Array.isArray(mr.data?.messages) ? mr.data.messages : []];
           })
         ),
+        Promise.all(
+          sels.map(async (s) => {
+            const msr = await listProjectMilestones(s.project_id, token);
+            return [s.project_id, msr.ok && Array.isArray(msr.data?.milestones) ? msr.data.milestones : []];
+          })
+        ),
       ]);
       setSubsBySelection(Object.fromEntries(subEntries));
       setMsgsBySelection(Object.fromEntries(msgEntries));
+      setMilestonesByProject(Object.fromEntries(msEntries));
     }
     setLoading(false);
   }, [getAccessToken]);
@@ -151,6 +161,27 @@ function FreelancerProjectsContent() {
         return;
       }
       notify("success", `Project progress updated to ${pct}% (WORK_IN_PROGRESS).`);
+      await refreshData();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSubmitMilestone = async (event, milestone, targetStatus = "SUBMITTED_FOR_REVIEW") => {
+    event?.preventDefault?.();
+    const draft = msDraft[milestone.id] || { estimated_progress: milestone.estimated_progress ?? 50, submission_summary: milestone.submission_summary || "", submission_url: milestone.submission_url || "" };
+    setBusyId(milestone.id);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await updateMilestoneFreelancer(milestone.id, {
+        status: targetStatus,
+        estimated_progress: targetStatus === "SUBMITTED_FOR_REVIEW" ? 100 : Math.min(99, Number(draft.estimated_progress ?? 0)),
+        submission_summary: draft.submission_summary || "",
+        submission_url: draft.submission_url?.trim() || null,
+      }, token);
+      if (!res.ok) { notify("error", res.error || "Unable to update milestone."); return; }
+      notify("success", targetStatus === "SUBMITTED_FOR_REVIEW" ? "Milestone submitted for client review." : "Milestone progress saved.");
       await refreshData();
     } finally {
       setBusyId(null);
@@ -400,6 +431,50 @@ function FreelancerProjectsContent() {
                           </li>
                         ))}
                       </ul>
+                    </div>
+                  )}
+
+                  {(milestonesByProject[sel.project_id] || []).length > 0 && (
+                    <div className="project-subblock analysis-stack">
+                      <strong>Assigned Milestones ({milestonesByProject[sel.project_id].length})</strong>
+                      {milestonesByProject[sel.project_id].map((ms) => {
+                        const md = msDraft[ms.id] || {
+                          estimated_progress: Math.min(99, ms.estimated_progress ?? 0),
+                          submission_summary: ms.submission_summary || "",
+                          submission_url: ms.submission_url || "",
+                        };
+                        const editable = ms.status !== "APPROVED" && canWorkOrSubmit;
+                        return (
+                          <div key={ms.id} className="report-panel analysis-stack">
+                            <div className="card-header">
+                              <div>
+                                <div className="req-section__title-row">
+                                  <strong>{ms.title}</strong>
+                                  <StatusBadge label={ms.status} variant={ms.status === "APPROVED" ? "confirmed" : ms.status === "REVISION_REQUESTED" ? "unclear" : "connecting"} className="status-badge--compact" />
+                                </div>
+                                <p className="card-subtitle">Due: {ms.due_date || "To Be Confirmed"} · Progress: {ms.estimated_progress ?? 0}%</p>
+                              </div>
+                            </div>
+                            {ms.description && <p className="card-subtitle">{ms.description}</p>}
+                            {Array.isArray(ms.expected_deliverables) && ms.expected_deliverables.length > 0 && (
+                              <p className="card-subtitle"><strong>Expected:</strong> {ms.expected_deliverables.join(" · ")}</p>
+                            )}
+                            {ms.client_feedback && (
+                              <div className="notice-box notice-box--error"><p><strong>Client Feedback:</strong> {ms.client_feedback}</p></div>
+                            )}
+                            {editable && (
+                              <form className="analysis-stack" onSubmit={(e) => handleSubmitMilestone(e, ms, "SUBMITTED_FOR_REVIEW")}>
+                                <textarea className="text-area" rows={2} placeholder="Milestone submission summary & evidence notes…" value={md.submission_summary} onChange={(e) => setMsDraft((p) => ({ ...p, [ms.id]: { ...md, submission_summary: e.target.value } }))} />
+                                <div className="inline-add-form">
+                                  <input type="url" className="text-input" placeholder="https://... deliverable link (optional)" value={md.submission_url} onChange={(e) => setMsDraft((p) => ({ ...p, [ms.id]: { ...md, submission_url: e.target.value } }))} />
+                                  <button type="button" className="btn btn--secondary btn--sm" disabled={busyId === ms.id} onClick={() => handleSubmitMilestone(null, ms, "IN_PROGRESS")}>Save Progress</button>
+                                  <button type="submit" className="btn btn--primary btn--sm" disabled={busyId === ms.id}>Submit Milestone</button>
+                                </div>
+                              </form>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
