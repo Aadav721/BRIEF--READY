@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import BrandLogo from "@/components/common/BrandLogo";
+import EditorialWordmark from "@/components/common/EditorialWordmark";
 
-export default function AuthCard({ title, description, children, footer }) {
+export default function AuthCard({ title, description, eyebrow = "[ ACCESS ] // BRIEFREADY", children, footer }) {
   return (
     <main className="auth-page">
       <div className="auth-shell">
         <div className="auth-brand">
-          <BrandLogo href="/" />
+          <EditorialWordmark href="/" />
         </div>
 
         <section className="card auth-card" aria-labelledby="auth-heading">
           <div className="auth-card__header">
+            <span className="dual-auth-header__eyebrow" style={{ marginBottom: "0.45rem" }}>
+              {eyebrow}
+            </span>
             <h1 id="auth-heading" className="auth-card__title">
               {title}
             </h1>

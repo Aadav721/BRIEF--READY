@@ -3,7 +3,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import BrandLogo from "@/components/common/BrandLogo";
+import EditorialWordmark from "@/components/common/EditorialWordmark";
 import { LayersIcon, ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
 
 const QUERY_ERRORS = {
@@ -21,11 +21,12 @@ function LoginSelectionContent() {
     <main className="auth-page">
       <div className="dual-auth-shell">
         <div className="auth-brand">
-          <BrandLogo href="/" />
+          <EditorialWordmark href="/" />
         </div>
 
         <header className="dual-auth-header">
-          <h1>Sign in to BriefReady</h1>
+          <span className="dual-auth-header__eyebrow">[ ACCESS ] // CHOOSE YOUR PORTAL</span>
+          <h1>Sign in to <em>BriefReady</em></h1>
           <p>
             Choose your workspace portal. Both portals share one secure authentication system with
             separate role-based permissions.
@@ -40,6 +41,7 @@ function LoginSelectionContent() {
 
         <section className="dual-auth-grid" aria-label="Choose login portal">
           <article className="dual-role-card">
+            <span className="dual-role-card__num">[ 01 ] // PROJECT OWNER</span>
             <div className="dual-role-card__icon">
               <LayersIcon size={24} />
             </div>
@@ -61,6 +63,7 @@ function LoginSelectionContent() {
           </article>
 
           <article className="dual-role-card">
+            <span className="dual-role-card__num">[ 02 ] // PROJECT EXECUTOR</span>
             <div className="dual-role-card__icon dual-role-card__icon--blue">
               <ShieldCheckIcon size={24} />
             </div>

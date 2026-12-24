@@ -1,63 +1,48 @@
 import Link from "next/link";
-import BrandLogo from "@/components/common/BrandLogo";
+import LiveIstClock from "@/components/landing/LiveIstClock";
+
+const FOOTER_LINKS = [
+  { num: "01", href: "/#home", label: "Home" },
+  { num: "02", href: "/#how-it-works", label: "How It Works" },
+  { num: "03", href: "/#features", label: "Features" },
+  { num: "04", href: "/login/client", label: "Client Portal" },
+  { num: "05", href: "/login/freelancer", label: "Freelancer Portal" },
+  { num: "06", href: "/create", label: "Create Brief" },
+];
 
 export default function Footer() {
   return (
-    <footer className="site-footer">
-      <div className="container site-footer__grid">
-        <div className="site-footer__brand">
-          <BrandLogo href="/#home" />
-          <p className="site-footer__desc">
-            Turn unclear project requests into clear, structured, and actionable project
-            briefs—without turning assumptions into confirmed facts.
-          </p>
-        </div>
+    <footer className="ed-footer">
+      <div className="ed-container">
+        <div className="ed-footer__top">
+          <h2 className="ed-footer__headline">
+            Vague emails end. Clear briefs, verified work and aligned teams{" "}
+            <em>should not.</em>
+          </h2>
 
-        <div>
-          <h3 className="site-footer__heading">Product</h3>
-          <ul className="site-footer__list">
-            <li>
-              <Link href="/#how-it-works">How It Works</Link>
-            </li>
-            <li>
-              <Link href="/#features">Features</Link>
-            </li>
-            <li>
-              <Link href="/#about">About</Link>
-            </li>
+          <ul className="ed-footer__links">
+            {FOOTER_LINKS.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href}>
+                  <span>
+                    <span className="ed-footer__link-num">{item.num}</span>
+                    {item.label}
+                  </span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
-        <div>
-          <h3 className="site-footer__heading">Workspace</h3>
-          <ul className="site-footer__list">
-            <li>
-              <Link href="/dashboard">Dashboard</Link>
-            </li>
-            <li>
-              <Link href="/create">New Project Request</Link>
-            </li>
-            <li>
-              <Link href="/analysis">Analysis Workspace</Link>
-            </li>
-            <li>
-              <Link href="/brief">Project Brief Editor</Link>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="site-footer__heading">Status</h3>
-          <p className="site-footer__note">
-            Gemini AI analysis, Supabase Auth, RLS database, private Storage, and
-            Client–Freelancer collaboration portals are active.
-          </p>
+        <div className="ed-footer__meta">
+          <LiveIstClock />
+          <span>© {new Date().getFullYear()} BRIEFREADY — CLIENT &amp; FREELANCER PLATFORM</span>
         </div>
       </div>
 
-      <div className="container site-footer__bottom">
-        <p>© {new Date().getFullYear()} BriefReady. All rights reserved.</p>
-        <p>Built with Next.js App Router &amp; FastAPI</p>
+      <div className="ed-footer__giant" aria-hidden="true">
+        BRIEFREADY
       </div>
     </footer>
   );

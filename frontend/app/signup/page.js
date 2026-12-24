@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import BrandLogo from "@/components/common/BrandLogo";
+import EditorialWordmark from "@/components/common/EditorialWordmark";
 import { LayersIcon, ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
 
 export default function SignupSelectionPage() {
@@ -9,11 +9,12 @@ export default function SignupSelectionPage() {
     <main className="auth-page">
       <div className="dual-auth-shell">
         <div className="auth-brand">
-          <BrandLogo href="/" />
+          <EditorialWordmark href="/" />
         </div>
 
         <header className="dual-auth-header">
-          <h1>Create your BriefReady account</h1>
+          <span className="dual-auth-header__eyebrow">[ REGISTER ] // CREATE ACCOUNT</span>
+          <h1>Create your <em>BriefReady</em> account</h1>
           <p>
             Select the account type you need. For security, roles are stored in PostgreSQL and
             locked once assigned.
@@ -22,6 +23,7 @@ export default function SignupSelectionPage() {
 
         <section className="dual-auth-grid" aria-label="Choose account type">
           <article className="dual-role-card">
+            <span className="dual-role-card__num">[ 01 ] // PROJECT OWNER</span>
             <div className="dual-role-card__icon">
               <LayersIcon size={24} />
             </div>
@@ -43,6 +45,7 @@ export default function SignupSelectionPage() {
           </article>
 
           <article className="dual-role-card">
+            <span className="dual-role-card__num">[ 02 ] // PROJECT EXECUTOR</span>
             <div className="dual-role-card__icon dual-role-card__icon--blue">
               <ShieldCheckIcon size={24} />
             </div>

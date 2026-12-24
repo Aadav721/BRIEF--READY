@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import BrandLogo from "@/components/common/BrandLogo";
+import EditorialWordmark from "@/components/common/EditorialWordmark";
 import StatusBadge from "@/components/common/StatusBadge";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
@@ -494,7 +494,7 @@ function FreelancerSignupInner() {
     <main className="auth-page">
       <div className="stepper-shell">
         <div className="auth-brand" style={{ marginBottom: "1rem" }}>
-          <BrandLogo href="/" />
+          <EditorialWordmark href="/" />
         </div>
 
         <section className="card auth-card">

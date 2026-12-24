@@ -1,57 +1,57 @@
-import Link from "next/link";
-import { ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
+const TRANSPARENCY_ROWS = [
+  {
+    key: "AI ENGINE",
+    value: "Google Gemini structured analysis with strict verbatim source-excerpt validation.",
+    muted: false,
+  },
+  {
+    key: "AUTH & ROLES",
+    value: "Supabase Auth with separate Client & Freelancer accounts locked in PostgreSQL.",
+    muted: false,
+  },
+  {
+    key: "DATA ISOLATION",
+    value: "33 public tables protected by Row Level Security, zero anonymous write policies, and JWT forwarding.",
+    muted: true,
+  },
+  {
+    key: "PRIVATE STORAGE",
+    value: "Certificates, profile photos, project docs, and attachments live in private buckets with short-lived signed links.",
+    muted: true,
+  },
+  {
+    key: "CERTIFICATES",
+    value: "Manual review active — OCR and heuristic AI signals never auto-mark a certificate VERIFIED.",
+    muted: true,
+  },
+  {
+    key: "AI ESTIMATES",
+    value: "Cost, effort, and deliverable checks are planning approximations — never guaranteed prices or automated approvals.",
+    muted: true,
+  },
+];
 
 export default function AboutSection() {
   return (
-    <section id="about" className="landing-section">
-      <div className="container">
-        <div className="about-panel">
-          <div className="about-panel__content">
-            <span className="section-kicker">About BriefReady</span>
-            <h2 className="section-title">Assumptions are never confirmed requirements</h2>
-            <p className="about-panel__text">
-              Missed deadlines and scope creep usually start with a single sentence that meant
-              one thing to a client and another to a developer. BriefReady is built around one
-              non-negotiable rule: only explicitly quoted client statements belong in{" "}
-              <strong>CONFIRMED</strong>. Everything vague is flagged{" "}
-              <strong>UNCLEAR</strong>, and every omission stays <strong>MISSING</strong>{" "}
-              until confirmed.
-            </p>
-            <div className="about-panel__actions">
-              <Link href="/create" className="btn btn--primary">
-                <span>Create Your First Brief</span>
-                <ArrowRightIcon size={16} />
-              </Link>
-              <Link href="/analysis" className="btn btn--secondary">
-                Explore Analysis Workspace
-              </Link>
-            </div>
-          </div>
+    <section id="about" className="ed-section">
+      <div className="ed-container">
+        <div className="ed-eyebrow">
+          <span>
+            <span className="ed-eyebrow__bracket">[ 05 ]</span> //{" "}
+            <strong>TRANSPARENCY &amp; VERIFICATION</strong>
+          </span>
+          <span>NO BLACK BOXES · NO FAKE METRICS</span>
+        </div>
 
-          <div className="about-panel__card">
-            <div className="about-panel__card-icon">
-              <ShieldCheckIcon size={22} />
+        <div className="ed-kv-list">
+          {TRANSPARENCY_ROWS.map((row) => (
+            <div key={row.key} className="ed-kv-row">
+              <div className="ed-kv-row__key">{row.key}</div>
+              <div className={`ed-kv-row__val ${row.muted ? "ed-kv-row__val--muted" : ""}`}>
+                {row.value}
+              </div>
             </div>
-            <h3>Current Development Transparency</h3>
-            <ul className="transparency-list">
-              <li>
-                <span className="dot dot--green" aria-hidden="true" />
-                <span>AI requirement analysis active (strict verbatim excerpt checks)</span>
-              </li>
-              <li>
-                <span className="dot dot--green" aria-hidden="true" />
-                <span>Editable briefs, deliverables checklist &amp; Markdown export ready</span>
-              </li>
-              <li>
-                <span className="dot dot--green" aria-hidden="true" />
-                <span>Supabase Auth, Client–Freelancer portals &amp; RLS database active</span>
-              </li>
-              <li>
-                <span className="dot dot--amber" aria-hidden="true" />
-                <span>Certificate issuer APIs pending (manual review active)</span>
-              </li>
-            </ul>
-          </div>
+          ))}
         </div>
       </div>
     </section>
