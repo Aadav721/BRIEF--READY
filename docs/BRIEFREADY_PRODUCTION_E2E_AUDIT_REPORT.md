@@ -4,7 +4,7 @@
 **Frontend:** `https://briefready-lime.vercel.app` (Alias: `https://briefready-alpha-c693.vercel.app`)
 **Backend:** `https://briefready-api-bi2w.onrender.com`
 **Supabase Project:** `BriefReady` (`mtrryzpwamgavhxagxur`, `ap-south-1`, PostgreSQL `17.12.0.012`)
-**GitHub Repository:** `https://github.com/Aadav721/BRIEF--READY` (`main` @ `7788d250fe9d0b4e006f8b1f2d9a66f1a3449d45`)
+**GitHub Repository:** `https://github.com/Aadav721/BRIEF--READY` (`main` @ `d5f438e883e913e2b9008584e33b3b3c2ffe91ed` app code; see `BRIEFREADY_PRODUCTION_RELEASE_CHECKLIST.md` for release hardening details)
 
 > [!IMPORTANT]
 > **Status Legend:** `PASS` (actually executed and verified), `FAIL` (defect reproduced), `BLOCKED` (cannot complete without owner sign-in/credentials/config), `NOT TESTED` (requires dedicated authenticated Client & Freelancer test accounts; not fabricated as passed). No unsolicited user accounts were created, no real emails were sent, and zero existing production data (`2` `auth.users`, `2` `profiles`, `0` `client_projects`) was modified.
@@ -236,22 +236,23 @@
 
 ## 15. Final Deployment Status
 
-- **Vercel:** `READY` (`dpl_8yo5wuYJiKCRUCe3W7oETW7fT8XX` @ `2755a25`) — `https://briefready-lime.vercel.app`
+- **Final Security Hardening Probe (`security_hardening_probe.py`):** **`43/43 PASS, 0 FAIL`** (`11/11` ID routes `401`, `4/4` `alg=none` JWTs `401`, `2/2` traversal route IDs `404`, `8/8` private Storage & traversal checks `400`, `10/10` PostgREST anon table reads `401`, `4/4` `/auth/callback` open-redirect variants `307`, `4/4` `sanitize_filename()` checks safe).
+- **Vercel:** `READY` (`dpl_9xw2J6bFfMXVqZPbU4LwHcWrBD4m` @ `d5f438e` — editorial Swiss-brutalist `/` & auth redesign verified on `1280×800` & `390×844`) — `https://briefready-lime.vercel.app`
 - **Render:** `Live` (`srv-dcm6ndei0phs73akdqhg` @ `7788d25`) — `https://briefready-api-bi2w.onrender.com`
 - **Supabase:** `ACTIVE_HEALTHY` (`mtrryzpwamgavhxagxur`, 6 migrations, 33/33 RLS, 4/4 private buckets, Auth production URLs saved & confirmed)
-- **Automated Live Verification:** **`40/40 PASS, 0 FAIL`**, `HAS_LOCAL_DEV_COPY=False`, **Full 4-Leg Live Two-Account E2E Round-Trip: `PASS` (`0` console/WebSocket/`4xx`/`5xx` errors)**
+- **Automated Live Verification:** **`40/40 PASS`** (`verify_prod.py`) + **`43/43 PASS`** (`security_hardening_probe.py`) + **Full 4-Leg Live Two-Account E2E Round-Trip: `PASS`**
 
 ---
 
 ## 16. Final Production Readiness Assessment
 
-**Verdict: `PRODUCTION-VERIFIED (CORE PLATFORM & COLLABORATION E2E PASS — MINOR NON-BLOCKING ITEMS OPEN)`**
+**Verdict: `CONDITIONALLY READY`** *(see [BRIEFREADY_PRODUCTION_RELEASE_CHECKLIST.md](file:///C:/Users/user/Downloads/BRIEF%20READY/docs/BRIEFREADY_PRODUCTION_RELEASE_CHECKLIST.md) for the complete hardening matrix, SQL cleanup discovery query, and ordered deletion plan)*
 
-BriefReady's complete deployed stack (`Vercel` + `Render @ 7788d25` + `Supabase PG 17.12` + `Google Gemini gemini-3.1-flash-lite`) has now passed:
-- `40/40` automated production security/routing/CORS/JWT/bundle checks,
+BriefReady's deployed stack (`Vercel @ d5f438e` + `Render @ 7788d25` + `Supabase PG 17.12` + `Google Gemini gemini-3.1-flash-lite`) has now passed:
+- `40/40` automated production checks + `43/43` security hardening probes (ID routes, `alg=none` JWT, Storage traversal, PostgREST anon isolation, open redirects),
 - Full `33/33` RLS, `95`-policy, `64`-trigger, `4/4` private-storage catalog audit,
 - Bidirectional live RBAC (`5/5` Freelancer routes blocked for Client + `6/6` Client routes blocked for Freelancer),
 - **All `5/5` live Gemini AI endpoints** (Requirement Analysis, Cost Estimator, Project Assistant, Task Planner Suggestions, Deliverable Checker),
 - **Full 4-leg live Client ↔ Freelancer collaboration round-trip** (profile publish → match `80%` → bookmark → invite → Realtime chat & read receipts → private file upload & signed 60s download → notifications → meeting propose/accept → deliverable submit → AI check → Client approve & `COMPLETED` → `5/5` review → `SCOPE` dispute → Project History → Health Monitor `100/100`), with **`0` console errors, `0` WebSocket errors, and `0` `4xx`/`5xx` API responses** after fixing the `HTTP 403` upsert bug (`7788d25`).
 
-**Remaining non-executed / optional items (honestly disclosed):** forgot-password email flow (skipped per owner), fresh signup + email-confirmation link click, live certificate file upload (no fake certificate uploaded), multi-Client / multi-Freelancer live ID-tampering checks with a 3rd account, Google OAuth (`google: false`), secondary branch-alias CORS (`briefready-git-main-alpha-c693.vercel.app`), and optional enhancements (#14–#15). *(Polish items #8–#11 and #13 fixed in the follow-up polish commit alongside these reports. Note: `[E2E TEST]` rows remain in production Supabase for owner inspection — delete or keep as desired; no existing pre-audit user records were deleted.)*
+**Remaining unexecuted scenarios before stamping `PRODUCTION READY`:** live **3rd-account** cross-user isolation tests (`Client A vs B`, `Freelancer A vs B`, uninvited storage download), live fresh signup/email-confirmation/forgot-password/reset-password email flows, live fictional certificate upload/expiry check, and owner-approved cleanup of `[E2E TEST]` rows (zero rows deleted; `supabase_mcp` `execute_sql` currently returns `-32600` permission denied — discovery SQL provided in the checklist).
