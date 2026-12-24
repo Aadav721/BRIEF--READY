@@ -13,10 +13,6 @@ import logging
 from datetime import date, datetime, timezone
 from typing import Any, TypeVar
 
-from google import genai
-from google.genai import _transformers
-from google.genai import errors as genai_errors
-from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
@@ -34,7 +30,6 @@ from app.services.ai.base import (
     AIProviderTimeoutError,
     AIProviderUnavailableError,
 )
-from app.services.ai.gemini_provider import _strip_additional_properties
 
 logger = logging.getLogger("briefready.ai.platform")
 T = TypeVar("T", bound=BaseModel)
@@ -59,6 +54,14 @@ async def _run_structured_gemini(
     max_output_tokens: int = 2500,
 ) -> tuple[T, str]:
     api_key, model, timeout_s = _require_gemini_creds(settings)
+    # Lazy-import google-genai so startup stays fast and lightweight on constrained hosts.
+    from google import genai
+    from google.genai import _transformers
+    from google.genai import errors as genai_errors
+    from google.genai import types
+
+    from app.services.ai.gemini_provider import _strip_additional_properties
+
     client = genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),

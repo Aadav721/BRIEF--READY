@@ -8,8 +8,6 @@ from app.services.ai.base import (
     AIProviderNotConfiguredError,
     RequirementAnalysisProvider,
 )
-from app.services.ai.gemini_provider import GeminiAnalysisProvider
-from app.services.ai.openai_provider import OpenAIAnalysisProvider
 
 
 class UnconfiguredAIProvider(RequirementAnalysisProvider):
@@ -57,6 +55,8 @@ def get_ai_provider(settings: Settings) -> RequirementAnalysisProvider:
             return UnconfiguredAIProvider(
                 "GEMINI_MODEL is missing. Configure GEMINI_MODEL on the backend (e.g., gemini-3.1-flash-lite)."
             )
+        from app.services.ai.gemini_provider import GeminiAnalysisProvider
+
         return GeminiAnalysisProvider(
             api_key=api_key_secret.get_secret_value(),
             model=model,
@@ -75,6 +75,8 @@ def get_ai_provider(settings: Settings) -> RequirementAnalysisProvider:
             return UnconfiguredAIProvider(
                 "OPENAI_MODEL is missing. Configure OPENAI_MODEL on the backend (e.g., gpt-4o-mini)."
             )
+        from app.services.ai.openai_provider import OpenAIAnalysisProvider
+
         return OpenAIAnalysisProvider(
             api_key=api_key_secret.get_secret_value(),
             model=model,

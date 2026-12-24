@@ -24,9 +24,6 @@ from datetime import date, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from PIL import ExifTags, Image
-from pypdf import PdfReader
-
 from app.schemas.platform import (
     AIDetectionSignals,
     CertificateAnalysisReport,
@@ -338,6 +335,8 @@ def _inspect_pdf(data: bytes) -> tuple[str, list[TamperSignalItem], bool, str | 
         )
 
     try:
+        from pypdf import PdfReader
+
         reader = PdfReader(io.BytesIO(data), strict=False)
         if reader.is_encrypted:
             signals.append(
@@ -415,6 +414,8 @@ def _inspect_pdf(data: bytes) -> tuple[str, list[TamperSignalItem], bool, str | 
 def _inspect_image(data: bytes, expected_mime: str) -> tuple[list[TamperSignalItem], bool, str | None]:
     signals: list[TamperSignalItem] = []
     try:
+        from PIL import ExifTags, Image
+
         with Image.open(io.BytesIO(data)) as verify_img:
             img_format = (verify_img.format or "").upper()
             width, height = verify_img.size

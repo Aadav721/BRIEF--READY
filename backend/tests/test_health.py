@@ -158,3 +158,41 @@ def test_supabase_manager_reports_unconfigured_without_credentials(test_settings
     assert len(PLANNED_ENTITIES) == 7
     with pytest.raises(DatabaseNotConfiguredError):
         manager.get_client()
+
+
+def test_app_main_skips_heavy_optional_sdk_imports_at_startup() -> None:
+    import subprocess
+    import sys
+
+    check = (
+        "import sys, app.main; "
+        "loaded = [m for m in ('openai', 'google.genai', 'pypdf', 'PIL') if m in sys.modules]; "
+        "assert not loaded, f'Unexpected eager imports: {loaded}'; "
+        "print('LAZY_OK')"
+    )
+    result = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, f"stderr={result.stderr}\nstdout={result.stdout}"
+    assert "LAZY_OK" in result.stdout
+
+
+def test_startup_diagnostics_never_leak_secrets(capsys: pytest.CaptureFixture[str]) -> None:
+    dummy_key = "DUMMY-SECRET-CHECK-VALUE-987654"
+    cfg = Settings(
+        app_env="production",
+        cors_allowed_origins="https://briefready-lime.vercel.app",
+        ai_provider="gemini",
+        gemini_api_key=dummy_key,
+        gemini_model="gemini-3.1-flash-lite",
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key="DUMMY-PUB-CHECK-VALUE-123456",
+    )
+    application = create_app(settings=cfg)
+    with TestClient(application) as tc:
+        assert tc.get("/health").status_code == 200
+    captured = capsys.readouterr()
+    assert "stage=app_ready" in captured.err
+    assert "stage=lifespan_ready" in captured.err
+    assert dummy_key not in captured.err
+    assert dummy_key not in captured.out
+    assert "DUMMY-PUB-CHECK-VALUE-123456" not in captured.err
+    assert "DUMMY-PUB-CHECK-VALUE-123456" not in captured.out
