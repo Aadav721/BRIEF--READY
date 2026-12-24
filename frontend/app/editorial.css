@@ -409,10 +409,97 @@
   color: var(--ed-paper);
 }
 
+.ed-btn--accent {
+  background: var(--ed-red);
+  color: var(--ed-paper);
+  border-color: var(--ed-ink);
+  box-shadow: 4px 4px 0 var(--ed-ink);
+}
+
+.ed-btn--accent:hover {
+  background: var(--ed-ink);
+  border-color: var(--ed-ink);
+  color: var(--ed-paper);
+  box-shadow: 4px 4px 0 var(--ed-red);
+  transform: translate(-1px, -1px);
+}
+
 /* ── Hero Section ───────────────────────────────────────────────────────── */
 
 .ed-hero {
-  padding: clamp(6.75rem, 11vw, 9rem) 0 clamp(3.25rem, 6vw, 5.25rem);
+  padding: clamp(5.75rem, 9.5vw, 7.75rem) 0 clamp(3.25rem, 6vw, 5.25rem);
+}
+
+.ed-hero .ed-eyebrow {
+  margin-bottom: 1.35rem;
+}
+
+.ed-hero-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 1.05rem 1.25rem;
+  margin-bottom: clamp(1.75rem, 3.2vw, 2.5rem);
+  background: rgba(251, 248, 241, 0.78);
+  border: 1px solid var(--ed-rule);
+  text-align: center;
+}
+
+.ed-hero-signin__label {
+  font-family: var(--ed-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ed-muted);
+}
+
+.ed-hero-signin__btn {
+  min-width: 210px;
+  padding: 0.85rem 1.85rem;
+  font-size: 0.82rem;
+}
+
+.ed-hero-signin__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.7rem;
+  font-family: var(--ed-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ed-hero-signin__link {
+  color: var(--ed-ink);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.ed-hero-signin__link:hover {
+  color: var(--ed-red);
+  border-bottom-color: var(--ed-red);
+}
+
+.ed-hero-signin__sep {
+  color: var(--ed-muted);
+}
+
+@media (max-width: 480px) {
+  .ed-hero-signin {
+    padding: 0.9rem 0.85rem;
+  }
+
+  .ed-hero-signin__btn {
+    width: 100%;
+    max-width: 260px;
+  }
 }
 
 .ed-hero__grid {

@@ -5,6 +5,7 @@ import AnalysisPreview from "@/components/landing/AnalysisPreview";
 import FeaturesSection from "@/components/landing/FeaturesSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import AboutSection from "@/components/landing/AboutSection";
+import HeroSignInBar from "@/components/landing/HeroSignInBar";
 
 const BELIEFS = [
   { num: "01", text: "Assumptions are never confirmed requirements." },
@@ -125,6 +126,8 @@ export default function HomePage() {
               </span>
               <span>AI REQUIREMENT ANALYSIS PLATFORM</span>
             </div>
+
+            <HeroSignInBar />
 
             <div className="ed-hero__grid">
               <div>
