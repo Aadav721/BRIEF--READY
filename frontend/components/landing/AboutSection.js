@@ -48,7 +48,7 @@ export default function AboutSection() {
               </li>
               <li>
                 <span className="dot dot--amber" aria-hidden="true" />
-                <span>Local development build · Certificate issuer APIs pending (manual review active)</span>
+                <span>Certificate issuer APIs pending (manual review active)</span>
               </li>
             </ul>
           </div>

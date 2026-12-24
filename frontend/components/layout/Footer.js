@@ -49,8 +49,8 @@ export default function Footer() {
         <div>
           <h3 className="site-footer__heading">Status</h3>
           <p className="site-footer__note">
-            Local development mode. Gemini AI analysis, Supabase Auth, RLS database,
-            private Storage, and Client–Freelancer collaboration portals are active.
+            Gemini AI analysis, Supabase Auth, RLS database, private Storage, and
+            Client–Freelancer collaboration portals are active.
           </p>
         </div>
       </div>

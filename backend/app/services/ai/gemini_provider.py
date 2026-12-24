@@ -169,7 +169,7 @@ class GeminiAnalysisProvider(RequirementAnalysisProvider):
         if status_code == 404:
             logger.error("Gemini model not found (model=%s)", self.model_name)
             return AIProviderInvalidResponseError(
-                "The configured GEMINI_MODEL was not found or is unavailable. Verify GEMINI_MODEL in backend/.env."
+                "The configured GEMINI_MODEL was not found or is unavailable. Verify GEMINI_MODEL on the server."
             )
         if status_code == 400:
             logger.error("Gemini bad request (model=%s)", self.model_name)

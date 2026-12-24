@@ -215,7 +215,7 @@ def validate_issuer_url(raw_url: str | None) -> IssuerVerificationResult:
             recognized_domain=matched_domain,
             note=(
                 f"Recognized official issuer domain ({matched_domain}), but no automated issuer "
-                "API check is configured in local development. Manual confirmation is required before "
+                "API check is currently configured. Manual confirmation is required before "
                 "assigning VERIFIED status."
             ),
         )
@@ -748,7 +748,7 @@ def analyze_certificate_bytes(
             else "Pending manual review"
         )
         reasons.append(
-            "Automated issuer API verification is not connected in local development; human or official "
+            "Automated issuer API verification is not currently connected; human or official "
             "issuer verification is required before granting VERIFIED status."
         )
         if has_mismatch:
@@ -758,7 +758,7 @@ def analyze_certificate_bytes(
         if ai_signals.assessment == "SUSPICIOUS_REQUIRES_REVIEW":
             reasons.append("Heuristic document signals flagged items for manual review (AI detection alone never rejects).")
         if not has_text:
-            reasons.append("File appears to be an image or scanned PDF; OCR binary is not installed locally, so manual visual review is required.")
+            reasons.append("File appears to be an image or scanned PDF; automated OCR is unavailable, so manual visual review is required.")
         summary = "Submitted cleanly. Entered PENDING review — automated checks alone never mark a certificate VERIFIED."
 
     return CertificateAnalysisReport(

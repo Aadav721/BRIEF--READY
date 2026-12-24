@@ -10,7 +10,7 @@ export default function GoogleSignInButton({ next = "/dashboard", label = "Conti
 
   const handleGoogleLogin = async () => {
     if (!googleEnabled) {
-      onError?.("Google sign-in is not configured in this local environment. Please continue with email and password.");
+      onError?.("Google sign-in is not currently configured. Please continue with email and password.");
       return;
     }
     if (!isSupabaseClientConfigured()) {
@@ -48,7 +48,7 @@ export default function GoogleSignInButton({ next = "/dashboard", label = "Conti
       className="btn btn--secondary btn--full auth-google-btn"
       onClick={handleGoogleLogin}
       disabled={loading || !googleEnabled}
-      title={googleEnabled ? undefined : "Google OAuth is not configured in this local environment"}
+      title={googleEnabled ? undefined : "Google OAuth is not currently configured"}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -73,7 +73,7 @@ export default function GoogleSignInButton({ next = "/dashboard", label = "Conti
           ? "Redirecting to Google…"
           : googleEnabled
             ? label
-            : `${label} (Unavailable locally)`}
+            : `${label} (Not configured)`}
       </span>
     </button>
   );
