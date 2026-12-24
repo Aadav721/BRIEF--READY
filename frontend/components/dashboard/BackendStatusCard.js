@@ -115,7 +115,7 @@ export default function BackendStatusCard() {
             <p className="status-row__meta">
               {status.phase === "connected"
                 ? "Google Gemini structured analysis active · Verbatim source-excerpt validation enforced"
-                : "Backend API unreachable · Start FastAPI to use live AI analysis"}
+                : "Backend API unreachable · Please retry in a moment to use live AI analysis"}
             </p>
           </div>
           <StatusBadge
@@ -128,7 +128,7 @@ export default function BackendStatusCard() {
           <div>
             <p className="status-row__label">Supabase Auth &amp; Database</p>
             <p className="status-row__meta">
-              Email auth, Client–Freelancer profiles, private Storage &amp; RLS active on development project
+              Email auth, Client–Freelancer profiles, private Storage &amp; PostgreSQL RLS active
             </p>
           </div>
           <StatusBadge label="Connected" variant="connected" />

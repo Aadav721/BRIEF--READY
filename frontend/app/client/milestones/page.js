@@ -149,7 +149,7 @@ function MilestonesContent() {
             <p className="card-subtitle">Overall project progress recalculates automatically from real milestone states.</p>
           </div>
           {projects.length > 0 && (
-            <select className="select-input" style={{ maxWidth: "280px" }} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <select id="ms-project-select" aria-label="Select project" className="select-input" style={{ maxWidth: "280px" }} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.title} ({p.progress_percent ?? 0}%)</option>)}
             </select>
           )}
@@ -161,11 +161,11 @@ function MilestonesContent() {
           <section className="card">
             <h2 className="card-title">Create Milestone</h2>
             <form onSubmit={handleCreate} className="brief-form-grid" style={{ marginTop: "0.75rem" }}>
-              <div className="form-group"><label className="form-label">Title *</label><input className="text-input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-              <div className="form-group"><label className="form-label">Start Date</label><input className="text-input" type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
-              <div className="form-group"><label className="form-label">Due Date</label><input className="text-input" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
-              <div className="form-group"><label className="form-label">Expected Deliverables (one per line)</label><textarea className="text-area" rows={2} value={form.expectedText} onChange={(e) => setForm({ ...form, expectedText: e.target.value })} /></div>
-              <div className="form-group brief-span-full"><label className="form-label">Description &amp; Instructions</label><textarea className="text-area" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+              <div className="form-group"><label className="form-label" htmlFor="ms-title">Title *</label><input id="ms-title" className="text-input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+              <div className="form-group"><label className="form-label" htmlFor="ms-start-date">Start Date</label><input id="ms-start-date" className="text-input" type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
+              <div className="form-group"><label className="form-label" htmlFor="ms-due-date">Due Date</label><input id="ms-due-date" className="text-input" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
+              <div className="form-group"><label className="form-label" htmlFor="ms-deliverables">Expected Deliverables (one per line)</label><textarea id="ms-deliverables" className="text-area" rows={2} value={form.expectedText} onChange={(e) => setForm({ ...form, expectedText: e.target.value })} /></div>
+              <div className="form-group brief-span-full"><label className="form-label" htmlFor="ms-description">Description &amp; Instructions</label><textarea id="ms-description" className="text-area" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
               <div className="brief-span-full"><button type="submit" className="btn btn--primary btn--sm">Add Milestone</button></div>
             </form>
           </section>
@@ -191,7 +191,7 @@ function MilestonesContent() {
                     {m.submission_summary && <p className="card-subtitle"><strong>Freelancer submission:</strong> {m.submission_summary}</p>}
                     {m.status === "SUBMITTED_FOR_REVIEW" && (
                       <div className="analysis-stack">
-                        <input className="text-input" placeholder="Feedback (required if requesting revisions)…" value={fbDraft[m.id] || ""} onChange={(e) => setFbDraft((p) => ({ ...p, [m.id]: e.target.value }))} />
+                        <input aria-label={`Review feedback for ${m.title}`} className="text-input" placeholder="Feedback (required if requesting revisions)…" value={fbDraft[m.id] || ""} onChange={(e) => setFbDraft((p) => ({ ...p, [m.id]: e.target.value }))} />
                         <div className="platform-inline-actions">
                           <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleReview(m.id, "REVISION_REQUESTED")}>Request Revision</button>
                           <button type="button" className="btn btn--primary btn--sm" onClick={() => handleReview(m.id, "APPROVED")}>Approve Milestone</button>

@@ -23,7 +23,7 @@ function badgeVariant(status) {
 }
 
 export default function FreelancerCertificatesPage() {
-  const { platformProfile, getAccessToken } = useAuth();
+  const { loading: authLoading, profileLoading, platformProfile, getAccessToken } = useAuth();
   const role = platformProfile?.account_role ?? null;
 
   const [certs, setCerts] = useState([]);
@@ -201,8 +201,12 @@ export default function FreelancerCertificatesPage() {
         </Link>
       }
     >
-      {role !== "freelancer" ? (
+      {authLoading || profileLoading ? (
         <section className="card">
+          <p className="card-subtitle">Verifying account permissions…</p>
+        </section>
+      ) : role !== "freelancer" ? (
+        <section className="card" role="alert">
           <h2 className="card-title">Freelancer Account Required</h2>
           <p className="card-subtitle">Only freelancer accounts can upload and manage certificates.</p>
         </section>
@@ -218,9 +222,9 @@ export default function FreelancerCertificatesPage() {
               {!adminPersisted && (
                 <>
                   {" "}
-                  <strong>Local Dev Mode:</strong> Server-side verification-record persistence requires
-                  backend <code>SUPABASE_SERVICE_ROLE_KEY</code>; live analysis runs immediately and
-                  certificates safely default to <strong>PENDING</strong> in PostgreSQL.
+                  <strong>Automated Record Status:</strong> Live integrity checks run immediately and
+                  certificates safely default to <strong>PENDING</strong> review in PostgreSQL (never
+                  auto-marked <strong>VERIFIED</strong> without official issuer confirmation).
                 </>
               )}
             </p>

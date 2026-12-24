@@ -10,7 +10,7 @@ const QUERY_ERRORS = {
   session_expired: "Your session has expired. Please sign in again to continue.",
   auth_link_expired: "That confirmation or reset link is invalid or has expired. Please try again.",
   auth_unconfigured:
-    "Supabase Auth is not configured yet. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in frontend/.env.local.",
+    "Authentication is temporarily unavailable. Please try again later.",
 };
 
 function LoginSelectionContent() {

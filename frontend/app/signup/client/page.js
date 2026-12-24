@@ -42,9 +42,7 @@ export default function ClientSignupPage() {
       return;
     }
     if (!isSupabaseClientConfigured()) {
-      setError(
-        "Supabase Auth is not configured yet. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in frontend/.env.local."
-      );
+      setError("Authentication is temporarily unavailable. Please try again later.");
       return;
     }
 

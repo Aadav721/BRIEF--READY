@@ -234,7 +234,7 @@ function FreelancerSignupInner() {
       return;
     }
     if (!isSupabaseClientConfigured()) {
-      setError("Supabase Auth is not configured in frontend/.env.local.");
+      setError("Authentication is temporarily unavailable. Please try again later.");
       return;
     }
     const supabase = createClient();
