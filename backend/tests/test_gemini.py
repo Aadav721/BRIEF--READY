@@ -10,7 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from google.genai import errors as genai_errors
 
-from app.api.routes.analysis import get_analysis_provider
+from uuid import UUID
+
+from app.api.routes.analysis import get_analysis_provider, require_client_user
+from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.config import Settings
 from app.main import create_app
 from app.schemas.brief import (
@@ -128,6 +131,12 @@ def make_app(settings: Settings | None = None, provider=None):
         ai_api_key=None,
     )
     app = create_app(settings=active)
+    test_user = AuthenticatedUser(
+        id=UUID("00000000-0000-4000-8000-000000000001"),
+        email="tester@example.com",
+    )
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    app.dependency_overrides[require_client_user] = lambda: test_user
     if provider is not None:
         app.dependency_overrides[get_analysis_provider] = lambda: provider
     return app

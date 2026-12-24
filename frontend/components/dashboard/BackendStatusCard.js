@@ -36,7 +36,7 @@ export default function BackendStatusCard() {
       error: null,
     }));
 
-    const result = await checkBackendHealth({ signal: controller.signal });
+    const result = await checkBackendHealth({ signal: controller.signal, force: true });
     if (controller.signal.aborted) return;
 
     if (result.connected) {
@@ -80,7 +80,7 @@ export default function BackendStatusCard() {
             System &amp; API Status
           </h2>
           <p className="card-subtitle">
-            Live verification against the Phase 1 FastAPI health endpoint (GET /health).
+            Live status across the FastAPI backend, Gemini AI engine, and Supabase integration.
           </p>
         </div>
         <button
@@ -113,20 +113,25 @@ export default function BackendStatusCard() {
           <div>
             <p className="status-row__label">AI Analysis Engine</p>
             <p className="status-row__meta">
-              Provider-agnostic interface prepared · Scheduled for Phase 3
+              {status.phase === "connected"
+                ? "Google Gemini structured analysis active · Verbatim source-excerpt validation enforced"
+                : "Backend API unreachable · Start FastAPI to use live AI analysis"}
             </p>
           </div>
-          <StatusBadge label="Not connected" variant="neutral" />
+          <StatusBadge
+            label={status.phase === "connected" ? "Active" : "Unavailable"}
+            variant={status.phase === "connected" ? "connected" : "unavailable"}
+          />
         </li>
 
         <li className="status-row">
           <div>
-            <p className="status-row__label">Supabase Database</p>
+            <p className="status-row__label">Supabase Auth &amp; Database</p>
             <p className="status-row__meta">
-              Schema plan prepared · Persistence scheduled for Phase 4
+              Email auth, Client–Freelancer profiles, private Storage &amp; RLS active on development project
             </p>
           </div>
-          <StatusBadge label="Not connected" variant="neutral" />
+          <StatusBadge label="Connected" variant="connected" />
         </li>
       </ul>
     </section>

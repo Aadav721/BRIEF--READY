@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import BrandLogo from "@/components/common/BrandLogo";
-import AuthInfoModal from "@/components/common/AuthInfoModal";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { MenuIcon, XIcon } from "@/components/common/Icons";
 
 const NAV_LINKS = [
@@ -15,11 +15,17 @@ const NAV_LINKS = [
 
 export default function PublicNavbar() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const { user, platformProfile, signOut } = useAuth();
+  const dashboardHref =
+    platformProfile?.account_role === "client"
+      ? "/client/dashboard"
+      : platformProfile?.account_role === "freelancer"
+        ? "/freelancer/dashboard"
+        : "/dashboard";
 
-  const openSignIn = () => {
+  const handleSignOut = async () => {
     setMenuOpen(false);
-    setAuthModalOpen(true);
+    await signOut();
   };
 
   return (
@@ -37,12 +43,25 @@ export default function PublicNavbar() {
           </nav>
 
           <div className="public-header__actions">
-            <button type="button" className="btn btn--ghost btn--sm" onClick={openSignIn}>
-              Sign In
-            </button>
-            <Link href="/dashboard" className="btn btn--primary btn--sm">
-              Get Started
-            </Link>
+            {user ? (
+              <>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={handleSignOut}>
+                  Sign Out
+                </button>
+                <Link href={dashboardHref} className="btn btn--primary btn--sm">
+                  Open Dashboard
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="btn btn--ghost btn--sm">
+                  Sign In
+                </Link>
+                <Link href="/signup" className="btn btn--primary btn--sm">
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -74,22 +93,45 @@ export default function PublicNavbar() {
               </Link>
             ))}
             <div className="public-mobile-nav__actions">
-              <button type="button" className="btn btn--secondary btn--full" onClick={openSignIn}>
-                Sign In
-              </button>
-              <Link
-                href="/dashboard"
-                className="btn btn--primary btn--full"
-                onClick={() => setMenuOpen(false)}
-              >
-                Get Started
-              </Link>
+              {user ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--full"
+                    onClick={handleSignOut}
+                  >
+                    Sign Out
+                  </button>
+                  <Link
+                    href={dashboardHref}
+                    className="btn btn--primary btn--full"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Open Dashboard
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    className="btn btn--secondary btn--full"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    href="/signup"
+                    className="btn btn--primary btn--full"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Get Started
+                  </Link>
+                </>
+              )}
             </div>
           </nav>
         )}
       </header>
-
-      <AuthInfoModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </>
   );
 }

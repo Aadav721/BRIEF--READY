@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
+from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.config import Settings
+from app.db.supabase_rest import SupabaseRestClient, SupabaseRestError
 from app.schemas.brief import ProjectBriefOutput, ProjectRequestInput
 from app.services.ai.analysis_service import analyze_project_request
 from app.services.ai.base import (
@@ -27,6 +29,42 @@ logger = logging.getLogger("briefready.api.analysis")
 router = APIRouter(prefix="/api/v1", tags=["analysis"])
 
 
+async def require_client_user(
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    authorization: str | None = Header(default=None),
+) -> AuthenticatedUser:
+    """Enforce authoritative public.profiles.account_role == 'client' (never user_metadata)."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token = authorization.split(" ", 1)[1].strip()
+    rest = SupabaseRestClient(request.app.state.settings)
+    try:
+        rows = await rest.request(
+            "GET",
+            "profiles",
+            bearer_token=token,
+            params={"id": f"eq.{current_user.id}", "select": "id,account_role"},
+        )
+    except SupabaseRestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Profile role could not be verified. Brief generation is restricted to Client accounts.",
+        )
+    if rows[0].get("account_role") != "client":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Brief generation and AI requirement analysis are restricted to Client accounts.",
+        )
+    return current_user
+
+
 def get_analysis_provider(request: Request) -> RequirementAnalysisProvider:
     """Resolve the active AI provider from app settings (overridable in tests)."""
     settings: Settings = request.app.state.settings
@@ -44,18 +82,20 @@ def get_analysis_provider(request: Request) -> RequirementAnalysisProvider:
     response_model=ProjectBriefOutput,
     summary="Analyze a client project request",
     description=(
-        "Runs live structured AI analysis on the submitted client request, verifies every "
-        "CONFIRMED and UNCLEAR source_excerpt verbatim against original_request, and ensures "
-        "MISSING items never contain fabricated excerpts."
+        "Client-only endpoint. Runs live structured AI analysis on the submitted client request, "
+        "verifies every CONFIRMED and UNCLEAR source_excerpt verbatim against original_request, "
+        "and ensures MISSING items never contain fabricated excerpts."
     ),
 )
 async def create_analysis(
     payload: ProjectRequestInput,
+    current_user: AuthenticatedUser = Depends(require_client_user),
     provider: RequirementAnalysisProvider = Depends(get_analysis_provider),
 ) -> ProjectBriefOutput:
     """Validate input, run configured AI provider, and return verified analysis output."""
     logger.info(
-        "Analysis requested (input_length=%d, provider=%s)",
+        "Analysis requested (user_id=%s, input_length=%d, provider=%s)",
+        current_user.id,
         len(payload.original_request),
         provider.provider_name,
     )

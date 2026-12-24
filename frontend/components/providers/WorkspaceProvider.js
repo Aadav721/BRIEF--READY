@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   SAMPLE_CLARIFICATION_QUESTIONS,
   SAMPLE_CONFIRMED_REQUIREMENTS,
@@ -8,6 +8,11 @@ import {
   SAMPLE_MISSING_INFORMATION,
 } from "@/lib/samplePreview";
 import { TBC } from "@/lib/briefFormatter";
+import {
+  applyDraftOwner,
+  isWorkspaceDraftEmpty,
+  reconcileHydratedDraft,
+} from "@/lib/workspaceIsolation";
 
 const STORAGE_KEY = "briefready_phase3_session_v1";
 
@@ -33,6 +38,7 @@ function createEmptyBriefDraft() {
 
 function createInitialState() {
   return {
+    draftOwnerUserId: null,
     projectTitle: "",
     rawRequest: "",
     submittedAt: null,
@@ -53,36 +59,48 @@ const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {
   const [state, setState] = useState(createInitialState);
   const [hydrated, setHydrated] = useState(false);
+  // Tracks authoritative auth owner: undefined = loading, null = signed out, string = user ID.
+  const activeOwnerRef = useRef(undefined);
 
-  // Restore session-only draft after mount so SSR and initial client render match.
+  // Restore session-only draft after mount, giving priority to any already-resolved auth owner.
   useEffect(() => {
+    let parsed = null;
     try {
       const saved = window.sessionStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === "object") {
-          setState({
-            ...createInitialState(),
-            ...parsed,
-            briefDraft: {
-              ...createEmptyBriefDraft(),
-              ...(parsed.briefDraft ?? {}),
-            },
-          });
-        }
+        parsed = JSON.parse(saved);
       }
     } catch {
-      // Ignore corrupt sessionStorage entries and stay on a clean blank state.
-    } finally {
-      setHydrated(true);
+      parsed = null;
     }
+
+    const { nextState, shouldClearStorage } = reconcileHydratedDraft({
+      parsedDraft: parsed,
+      activeOwner: activeOwnerRef.current,
+      createInitialState,
+      createEmptyBriefDraft,
+    });
+
+    if (shouldClearStorage) {
+      try {
+        window.sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    setState(nextState);
+    setHydrated(true);
   }, []);
 
-  // Persist strictly to sessionStorage (same tab session only; NOT a database).
+  // Persist only non-empty drafts; keep sessionStorage clean after clearWorkspace()/sign-out.
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (isWorkspaceDraftEmpty(state)) {
+        window.sessionStorage.removeItem(STORAGE_KEY);
+      } else {
+        window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
     } catch {
       // Storage quota/privacy errors should not crash the UI.
     }
@@ -160,7 +178,11 @@ export function WorkspaceProvider({ children }) {
           text,
           origin: "ai",
         })),
-        features: (brief.features ?? []).map((text, idx) => ({
+        features: (
+          Array.isArray(brief.features) && brief.features.length > 0
+            ? brief.features
+            : (analysis.confirmed_requirements ?? []).map((item) => item.requirement)
+        ).map((text, idx) => ({
           id: `ai-feat-${idx}-${Date.now()}`,
           text,
           origin: "ai",
@@ -381,6 +403,32 @@ export function WorkspaceProvider({ children }) {
     }));
   }, []);
 
+  const clearWorkspace = useCallback(() => {
+    activeOwnerRef.current = null;
+    try {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors.
+    }
+    setState(createInitialState());
+  }, []);
+
+  const bindDraftOwner = useCallback((userId) => {
+    if (!userId) return;
+    activeOwnerRef.current = userId;
+    setState((prev) => {
+      const { nextState, shouldClearStorage } = applyDraftOwner(prev, userId, createInitialState);
+      if (shouldClearStorage) {
+        try {
+          window.sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+          // Ignore storage access errors.
+        }
+      }
+      return nextState;
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       ...state,
@@ -405,6 +453,8 @@ export function WorkspaceProvider({ children }) {
       removeCustomQuestion: (id) => removeQuestion(id, "user"),
       loadSampleBriefStructure,
       resetBriefDraft,
+      clearWorkspace,
+      bindDraftOwner,
     }),
     [
       state,
@@ -426,6 +476,8 @@ export function WorkspaceProvider({ children }) {
       removeQuestion,
       loadSampleBriefStructure,
       resetBriefDraft,
+      clearWorkspace,
+      bindDraftOwner,
     ]
   );
 

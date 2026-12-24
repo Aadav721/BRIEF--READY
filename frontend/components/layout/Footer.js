@@ -49,8 +49,8 @@ export default function Footer() {
         <div>
           <h3 className="site-footer__heading">Status</h3>
           <p className="site-footer__note">
-            Phase 2 frontend interface. Live AI analysis (Phase 3) and Supabase persistence
-            (Phase 4) are not connected yet.
+            Local development mode. Gemini AI analysis, Supabase Auth, RLS database,
+            private Storage, and Client–Freelancer collaboration portals are active.
           </p>
         </div>
       </div>

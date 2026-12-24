@@ -104,7 +104,7 @@ export default function AnalysisWorkspace() {
             className={`mode-toggle__btn ${!isSample ? "is-active" : ""}`}
             onClick={() => setAnalysisMode("live")}
           >
-            {isLiveAi ? "Live AI Analysis" : "Live Mode (Empty)"}
+            {analysisResult ? "Live AI Analysis" : "Live Mode (Empty)"}
           </button>
           <button
             type="button"
@@ -131,16 +131,22 @@ export default function AnalysisWorkspace() {
               Original Client Request
             </h2>
             <p className="card-subtitle">
-              {projectTitle ? `Project: ${projectTitle}` : "Preserved verbatim throughout your workflow."}
+              {isSample
+                ? "Illustrative example request — separate from your live session."
+                : projectTitle
+                  ? `Project: ${projectTitle}`
+                  : "Preserved verbatim throughout your workflow."}
             </p>
           </div>
           <Link href="/create" className="btn btn--secondary btn--sm">
             <EditIcon size={14} />
-            <span>{hasSessionDraft ? "Edit / Re-analyse" : "Add Request"}</span>
+            <span>{!isSample && hasSessionDraft ? "Edit / Re-analyse" : "Add Request"}</span>
           </Link>
         </div>
 
-        {hasSessionDraft ? (
+        {isSample ? (
+          <blockquote className="original-request-quote">{EXAMPLE_REQUEST_TEXT}</blockquote>
+        ) : hasSessionDraft ? (
           <blockquote className="original-request-quote">{rawRequest}</blockquote>
         ) : (
           <div className="inline-empty">

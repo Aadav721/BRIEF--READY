@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import StatusBadge from "@/components/common/StatusBadge";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { getHealthOverview } from "@/lib/collabApi";
+
+function healthVariant(status) {
+  if (status === "ON_TRACK") return "confirmed";
+  if (status === "AT_RISK") return "unclear";
+  return "unavailable";
+}
+
+export default function ProjectHealthCard({ role }) {
+  const { getAccessToken } = useAuth();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const token = await getAccessToken();
+      if (!token || !active) return;
+      const res = await getHealthOverview(token);
+      if (active && res.ok && Array.isArray(res.data?.projects)) {
+        setItems(res.data.projects);
+      }
+      if (active) setLoading(false);
+    })();
+    return () => { active = false; };
+  }, [getAccessToken]);
+
+  return (
+    <section className="card" aria-label="AI Project Health Monitor">
+      <div className="card-header">
+        <div>
+          <h2 className="card-title">AI Project Health Monitor</h2>
+          <p className="card-subtitle">
+            Rule-based ON TRACK / AT RISK / DELAYED classification derived strictly from real milestones, submissions, deadlines, and activity. Advisory only.
+          </p>
+        </div>
+        <StatusBadge label="Live Monitor" variant="connected" className="status-badge--compact" />
+      </div>
+
+      {loading ? (
+        <p className="card-subtitle">Analysing active projects…</p>
+      ) : items.length === 0 ? (
+        <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
+          No active projects to monitor yet. Health alerts appear automatically once projects and milestones exist.
+        </p>
+      ) : (
+        <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>
+          {items.map((p) => {
+            const recs = role === "client" ? (p.client_actions || []) : (p.freelancer_actions || []);
+            return (
+              <article key={p.project_id} className="project-row-card">
+                <div className="card-header">
+                  <div>
+                    <div className="req-section__title-row">
+                      <h3 className="card-title">{p.title}</h3>
+                      <StatusBadge label={p.health_status} variant={healthVariant(p.health_status)} className="status-badge--compact" />
+                      <StatusBadge label={`Score: ${p.score}/100`} variant="neutral" className="status-badge--compact" />
+                    </div>
+                    <p className="card-subtitle">
+                      Status: {p.status} · Progress: {p.progress_percent ?? 0}% · Updated {new Date(p.computed_at).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="progress-bar-track" style={{ marginTop: "0.4rem" }}>
+                  <div className="progress-bar-fill" style={{ width: `${p.progress_percent ?? 0}%` }} />
+                </div>
+                {Array.isArray(p.evidence) && p.evidence.length > 0 && (
+                  <ul className="plain-list" style={{ marginTop: "0.5rem" }}>
+                    {p.evidence.map((e, i) => <li key={i}>{e}</li>)}
+                  </ul>
+                )}
+                {recs.length > 0 && (
+                  <p className="card-subtitle" style={{ marginTop: "0.4rem" }}>
+                    <strong>Recommended next action ({role}):</strong> {recs[0]}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

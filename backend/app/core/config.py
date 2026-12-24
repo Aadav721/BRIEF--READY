@@ -78,11 +78,14 @@ class Settings(BaseSettings):
     ai_timeout_seconds: int = Field(default=45, ge=1, le=120)
     ai_max_output_tokens: int = Field(default=4096, ge=512, le=16384)
 
-    # Supabase / PostgreSQL (Phase 4 preparation - server-side only)
+    # Supabase / PostgreSQL (Phase 4 - server-side secrets must stay backend-only)
     supabase_url: str = ""
     supabase_publishable_key: SecretStr | None = None
     supabase_service_role_key: SecretStr | None = None
     supabase_db_url: SecretStr | None = None
+    supabase_jwt_audience: str = "authenticated"
+    supabase_jwt_algorithms: str = "ES256,RS256"
+    supabase_jwks_cache_ttl_seconds: int = Field(default=600, ge=60, le=3600)
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -156,6 +159,43 @@ class Settings(BaseSettings):
             and bool(self.effective_ai_model)
             and _is_real_secret(self.effective_ai_api_key)
         )
+
+    @property
+    def supabase_issuer(self) -> str:
+        """Canonical Supabase Auth issuer URL derived from SUPABASE_URL."""
+        return f"{self.supabase_url.strip().rstrip('/')}/auth/v1"
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        """Canonical Supabase Auth public JWKS URL."""
+        return f"{self.supabase_issuer}/.well-known/jwks.json"
+
+    @property
+    def supabase_jwt_algorithms_list(self) -> list[str]:
+        """Strict asymmetric JWT algorithm allowlist (blocks 'none' and symmetric HS256)."""
+        allowed = {"ES256", "RS256"}
+        parsed = [
+            alg.strip().upper()
+            for alg in self.supabase_jwt_algorithms.split(",")
+            if alg.strip()
+        ]
+        safe = [alg for alg in parsed if alg in allowed]
+        return safe or ["ES256", "RS256"]
+
+    @property
+    def is_supabase_auth_configured(self) -> bool:
+        """True when a non-placeholder SUPABASE_URL is set for JWKS verification."""
+        return _is_real_url(self.supabase_url)
+
+    @property
+    def is_supabase_admin_configured(self) -> bool:
+        """True only when SUPABASE_URL and backend-only service-role/secret key are set."""
+        return _is_real_url(self.supabase_url) and _is_real_secret(self.supabase_service_role_key)
+
+    @property
+    def is_supabase_db_configured(self) -> bool:
+        """True only when a non-placeholder direct PostgreSQL DB URL is set."""
+        return _is_real_secret(self.supabase_db_url)
 
     @property
     def is_supabase_configured(self) -> bool:

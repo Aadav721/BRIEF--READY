@@ -36,19 +36,19 @@ export default function AboutSection() {
             <ul className="transparency-list">
               <li>
                 <span className="dot dot--green" aria-hidden="true" />
-                <span>Phase 1 API health check &amp; backend architecture active</span>
+                <span>AI requirement analysis active (strict verbatim excerpt checks)</span>
               </li>
               <li>
                 <span className="dot dot--green" aria-hidden="true" />
-                <span>Phase 2 responsive UI, brief editor &amp; checklists ready</span>
+                <span>Editable briefs, deliverables checklist &amp; Markdown export ready</span>
+              </li>
+              <li>
+                <span className="dot dot--green" aria-hidden="true" />
+                <span>Supabase Auth, Client–Freelancer portals &amp; RLS database active</span>
               </li>
               <li>
                 <span className="dot dot--amber" aria-hidden="true" />
-                <span>Phase 3 live LLM analysis engine pending integration</span>
-              </li>
-              <li>
-                <span className="dot dot--neutral" aria-hidden="true" />
-                <span>Phase 4 Supabase accounts &amp; persistence pending</span>
+                <span>Local development build · Certificate issuer APIs pending (manual review active)</span>
               </li>
             </ul>
           </div>

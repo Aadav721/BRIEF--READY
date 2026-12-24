@@ -9,8 +9,16 @@ python-dotenv==1.2.4
 google-genai==3.12.0
 openai==3.74.1
 
+# Auth & JWT verification (Phase 4.4)
+PyJWT[crypto]==2.15.1
+
+# Certificate file parsing & integrity checks (Phase 5)
+pypdf==7.4.2
+Pillow==13.0.0
+python-multipart==0.0.37
+
 # Testing & HTTP client
 httpx==0.28.1
 pytest==9.1.1
 
-# Note: Supabase client SDK (Phase 4) will be added and pinned when implemented.
+# Note: Supabase DB client SDK (Phase 4.5) will be added and pinned when implemented.

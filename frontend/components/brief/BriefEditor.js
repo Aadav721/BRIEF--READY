@@ -179,7 +179,7 @@ export default function BriefEditor() {
             ) : briefDraft.isAiGenerated ? (
               <StatusBadge label="AI-Generated Draft — Review Required" variant="confirmed" />
             ) : (
-              <StatusBadge label="Browser Session Draft Only (Phase 4 adds DB)" variant="unclear" />
+              <StatusBadge label="Browser Session Draft — Click Save to Client Project to Persist" variant="unclear" />
             )}
           </div>
           <p className="mode-banner__text">
@@ -193,6 +193,12 @@ export default function BriefEditor() {
             type="button"
             className="btn btn--secondary btn--sm"
             onClick={() => {
+              if (
+                (briefDraft.isAiGenerated || hasSessionDraft) &&
+                !window.confirm("Replace your current draft with the illustrative sample structure?")
+              ) {
+                return;
+              }
               loadSampleBriefStructure();
               showToast({ ok: true, message: "Loaded illustrative sample brief structure." });
             }}
@@ -208,10 +214,18 @@ export default function BriefEditor() {
             <FileTextIcon size={14} />
             <span>Export .md</span>
           </button>
+          <Link href="/client/projects?importBrief=1" className="btn btn--secondary btn--sm">
+            <PlusCircleIcon size={14} />
+            <span>Save to Client Project</span>
+          </Link>
           <button
             type="button"
-            className="btn btn--ghost btn--sm"
+            className="btn btn--ghost btn--sm brief-reset-btn"
+            title="Clear current brief draft back to To Be Confirmed defaults"
             onClick={() => {
+              if (!window.confirm("Reset this brief draft back to empty To Be Confirmed defaults?")) {
+                return;
+              }
               resetBriefDraft();
               showToast({ ok: true, message: "Brief draft reset to To Be Confirmed defaults." });
             }}

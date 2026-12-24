@@ -1,5 +1,6 @@
 import "./globals.css";
 import { WorkspaceProvider } from "@/components/providers/WorkspaceProvider";
+import { AuthProvider } from "@/components/providers/AuthProvider";
 
 export const metadata = {
   title: "BriefReady — Turn Unclear Requests Into Clear Project Briefs",
@@ -11,7 +12,9 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <WorkspaceProvider>{children}</WorkspaceProvider>
+        <WorkspaceProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </WorkspaceProvider>
       </body>
     </html>
   );

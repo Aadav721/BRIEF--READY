@@ -41,7 +41,9 @@ STRICT CLASSIFICATION RULES:
 
 BRIEF, DELIVERABLES & QUESTIONS RULES:
 - `project_brief`: Set `objective`, `target_audience`, `deadline`, `constraints`, and
-  `responsibilities` to "To Be Confirmed" unless explicitly stated by the client. Never
+  `responsibilities` to "To Be Confirmed" unless explicitly stated by the client. Populate
+  `features` with every explicitly requested feature/capability from the client request (never
+  leave `features` empty when explicit features appear in `confirmed_requirements`). Never
   manufacture dates, budgets, client names, or unrequested technical stacks.
 - `project_summary`: Summarize strictly what the request asks for and what remains unclear/missing.
 - `deliverables`: List practical pending deliverables grounded in stated scope or explicitly

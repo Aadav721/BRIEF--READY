@@ -45,7 +45,7 @@ export default function AnalysisPreview() {
             <div className="preview-bucket__head">
               <AlertTriangleIcon size={15} />
               <span>Unclear</span>
-              <StatusBadge label="4" variant="unclear" className="status-badge--compact" />
+              <StatusBadge label="3" variant="unclear" className="status-badge--compact" />
             </div>
             <ul>
               <li>&ldquo;Modern&rdquo; design direction</li>
@@ -58,7 +58,7 @@ export default function AnalysisPreview() {
             <div className="preview-bucket__head">
               <HelpCircleIcon size={15} />
               <span>Missing</span>
-              <StatusBadge label="5" variant="missing" className="status-badge--compact" />
+              <StatusBadge label="3" variant="missing" className="status-badge--compact" />
             </div>
             <ul>
               <li>Expected delivery deadline</li>

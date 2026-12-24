@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { analyzeProjectRequest } from "@/lib/api";
 import { EXAMPLE_REQUEST_TEXT } from "@/lib/samplePreview";
 import {
@@ -19,6 +20,7 @@ const MAX_CHARS = 20000;
 
 export default function ProjectInputForm() {
   const router = useRouter();
+  const { getAccessToken } = useAuth();
   const {
     projectTitle,
     rawRequest,
@@ -102,17 +104,37 @@ export default function ProjectInputForm() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    // Keep the exact original user input available even if the AI call fails.
-    submitProjectRequest({ projectTitle: title, rawRequest: requestText });
-
     try {
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        router.replace("/login?next=%2Fcreate&error=session_expired");
+        return;
+      }
+
+      // Persist the original request only after confirming an active session token.
+      submitProjectRequest({ projectTitle: title, rawRequest: requestText });
+
       const response = await analyzeProjectRequest({
         originalRequest: requestText.trim(),
         projectTitle: title,
+        accessToken,
         signal: controller.signal,
       });
 
       if (controller.signal.aborted) {
+        return;
+      }
+
+      if (response.status === 401) {
+        router.replace("/login?next=%2Fcreate&error=session_expired");
+        return;
+      }
+
+      if (response.status === 403) {
+        setError(
+          response.error ||
+            "Brief generation and AI requirement analysis are restricted to Client accounts."
+        );
         return;
       }
 

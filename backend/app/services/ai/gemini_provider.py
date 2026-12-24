@@ -198,41 +198,56 @@ class GeminiAnalysisProvider(RequirementAnalysisProvider):
         started = time.perf_counter()
         attempt_kind = "retry" if correction_feedback else "initial"
 
-        try:
-            if self._injected_client is not None:
-                draft = await self._invoke_generate(
-                    self._injected_client, payload, correction_feedback
-                )
-            else:
-                client = self._create_client()
-                async with client.aio as aio_client:
+        max_transient_attempts = 2 if attempt_kind == "initial" else 1
+        draft: AIAnalysisDraft | None = None
+        for transient_idx in range(max_transient_attempts):
+            try:
+                if self._injected_client is not None:
                     draft = await self._invoke_generate(
-                        aio_client, payload, correction_feedback
+                        self._injected_client, payload, correction_feedback
                     )
-        except (asyncio.TimeoutError, TimeoutError, httpx2.TimeoutException) as exc:
-            logger.warning("Gemini timeout (model=%s, attempt=%s)", self.model_name, attempt_kind)
-            raise AIProviderTimeoutError(
-                "The AI analysis request timed out. Please try again."
-            ) from exc
-        except genai_errors.APIError as exc:
-            raise self._map_api_error(exc, attempt_kind) from exc
-        except (ValidationError, json.JSONDecodeError, ValueError) as exc:
-            logger.warning("Gemini schema/JSON validation failure (type=%s)", type(exc).__name__)
-            raise AIProviderInvalidResponseError(
-                "The AI provider returned invalid JSON or a response that failed schema validation."
-            ) from exc
-        except (httpx2.RequestError, ConnectionError, OSError) as exc:
-            logger.warning("Gemini connection failure (model=%s, type=%s)", self.model_name, type(exc).__name__)
-            raise AIProviderUnavailableError(
-                "Unable to connect to the AI provider. Please try again later."
-            ) from exc
-        except AIProviderInvalidResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected Gemini provider error (type=%s)", type(exc).__name__)
-            raise AIProviderUnavailableError(
-                "An unexpected error occurred while contacting the AI provider."
-            ) from exc
+                else:
+                    client = self._create_client()
+                    async with client.aio as aio_client:
+                        draft = await self._invoke_generate(
+                            aio_client, payload, correction_feedback
+                        )
+                break
+            except (asyncio.TimeoutError, TimeoutError, httpx2.TimeoutException) as exc:
+                logger.warning("Gemini timeout (model=%s, attempt=%s)", self.model_name, attempt_kind)
+                raise AIProviderTimeoutError(
+                    "The AI analysis request timed out. Please try again."
+                ) from exc
+            except genai_errors.APIError as exc:
+                status_code = getattr(exc, "code", None)
+                if status_code in (503, 504) and transient_idx + 1 < max_transient_attempts:
+                    logger.warning(
+                        "Transient Gemini HTTP %s (model=%s); retrying once.",
+                        status_code,
+                        self.model_name,
+                    )
+                    await asyncio.sleep(1.0)
+                    continue
+                raise self._map_api_error(exc, attempt_kind) from exc
+            except (ValidationError, json.JSONDecodeError, ValueError) as exc:
+                logger.warning("Gemini schema/JSON validation failure (type=%s)", type(exc).__name__)
+                raise AIProviderInvalidResponseError(
+                    "The AI provider returned invalid JSON or a response that failed schema validation."
+                ) from exc
+            except (httpx2.RequestError, ConnectionError, OSError) as exc:
+                logger.warning("Gemini connection failure (model=%s, type=%s)", self.model_name, type(exc).__name__)
+                raise AIProviderUnavailableError(
+                    "Unable to connect to the AI provider. Please try again later."
+                ) from exc
+            except AIProviderInvalidResponseError:
+                raise
+            except Exception as exc:
+                logger.exception("Unexpected Gemini provider error (type=%s)", type(exc).__name__)
+                raise AIProviderUnavailableError(
+                    "An unexpected error occurred while contacting the AI provider."
+                ) from exc
+
+        assert draft is not None
 
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         logger.info(

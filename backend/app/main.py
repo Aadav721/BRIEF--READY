@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routes import analysis, health
+from app.api.routes import analysis, auth, certificates, collaboration, health, platform
 from app.core.config import Settings, get_settings
 from app.core.logging_config import configure_logging
 from app.db.supabase import SupabaseClientManager
@@ -73,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": exc.detail if isinstance(exc.detail, str) else "Request failed."},
+            headers=getattr(exc, "headers", None),
         )
 
     @application.exception_handler(RequestValidationError)
@@ -101,7 +102,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     application.include_router(health.router)
+    application.include_router(auth.router)
     application.include_router(analysis.router)
+    application.include_router(platform.router)
+    application.include_router(certificates.router)
+    application.include_router(collaboration.router)
     return application
 
 

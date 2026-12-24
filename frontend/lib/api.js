@@ -7,6 +7,10 @@
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_ANALYSIS_TIMEOUT_MS = 55000;
+const HEALTH_CACHE_TTL_MS = 30000;
+
+let _healthCache = null;
+let _healthInFlight = null;
 
 function getApiBaseUrl() {
   const rawUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -44,6 +48,9 @@ function extractSafeErrorDetail(payload, status) {
     if (cleaned.length > 0 && cleaned.length <= 400) {
       return cleaned;
     }
+  }
+  if (status === 401) {
+    return "Your session has expired or is invalid. Please sign in again.";
   }
   if (status === 429) {
     return "Rate limit exceeded. Please wait a moment and try again.";
@@ -191,43 +198,64 @@ export async function apiRequest(path, options = {}) {
  * @returns {Promise<{ connected: boolean, service: string | null, error: string | null, checkedAt: string }>}
  */
 export async function checkBackendHealth(options = {}) {
+  const force = Boolean(options.force);
+  const now = Date.now();
+  if (!force && _healthCache && now - _healthCache.ts < HEALTH_CACHE_TTL_MS) {
+    return _healthCache.value;
+  }
+  if (!force && _healthInFlight && !options.signal) {
+    return _healthInFlight;
+  }
+
   const checkedAt = new Date().toISOString();
-  const result = await apiRequest("/health", {
-    method: "GET",
-    signal: options.signal,
-  });
+  const run = (async () => {
+    const result = await apiRequest("/health", {
+      method: "GET",
+      signal: options.signal,
+    });
 
-  if (!result.ok) {
-    return {
-      connected: false,
-      service: null,
-      error: result.error,
+    if (!result.ok) {
+      return {
+        connected: false,
+        service: null,
+        error: result.error,
+        checkedAt,
+      };
+    }
+
+    const payload = result.data;
+    const isValidHealthPayload =
+      payload !== null &&
+      typeof payload === "object" &&
+      payload.status === "ok" &&
+      payload.service === "briefready-api";
+
+    if (!isValidHealthPayload) {
+      return {
+        connected: false,
+        service: null,
+        error: "Backend health response did not match the expected contract.",
+        checkedAt,
+      };
+    }
+
+    const value = {
+      connected: true,
+      service: payload.service,
+      error: null,
       checkedAt,
     };
+    _healthCache = { ts: Date.now(), value };
+    return value;
+  })();
+
+  if (!options.signal) {
+    _healthInFlight = run.finally(() => {
+      _healthInFlight = null;
+    });
+    return _healthInFlight;
   }
-
-  const payload = result.data;
-  const isValidHealthPayload =
-    payload !== null &&
-    typeof payload === "object" &&
-    payload.status === "ok" &&
-    payload.service === "briefready-api";
-
-  if (!isValidHealthPayload) {
-    return {
-      connected: false,
-      service: null,
-      error: "Backend health response did not match the expected contract.",
-      checkedAt,
-    };
-  }
-
-  return {
-    connected: true,
-    service: payload.service,
-    error: null,
-    checkedAt,
-  };
+  return run;
 }
 
 function isValidAnalysisPayload(payload) {
@@ -252,13 +280,14 @@ function isValidAnalysisPayload(payload) {
 /**
  * Submit a client project request to the live FastAPI AI analysis endpoint.
  *
- * @param {{ originalRequest: string, projectTitle?: string, contextNotes?: string, signal?: AbortSignal }} params
+ * @param {{ originalRequest: string, projectTitle?: string, contextNotes?: string, accessToken?: string | null, signal?: AbortSignal }} params
  * @returns {Promise<{ ok: boolean, analysis: any | null, status: number | null, error: string | null }>}
  */
 export async function analyzeProjectRequest({
   originalRequest,
   projectTitle,
   contextNotes,
+  accessToken,
   signal,
 }) {
   const body = {
@@ -271,11 +300,16 @@ export async function analyzeProjectRequest({
     body.context_notes = contextNotes.trim();
   }
 
+  const headers = {
+    "Content-Type": "application/json",
+  };
+  if (accessToken && typeof accessToken === "string" && accessToken.trim()) {
+    headers.Authorization = `Bearer ${accessToken.trim()}`;
+  }
+
   const result = await apiRequest("/api/v1/analysis", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify(body),
     timeoutMs: getAnalysisTimeoutMs(),
     signal,
@@ -305,4 +339,406 @@ export async function analyzeProjectRequest({
     status: result.status,
     error: null,
   };
+}
+
+// ── Client-Freelancer Platform & Certificate Verification APIs ────────────────
+
+function authHeaders(accessToken, json = false) {
+  const headers = {};
+  if (json) headers["Content-Type"] = "application/json";
+  if (accessToken && typeof accessToken === "string" && accessToken.trim()) {
+    headers.Authorization = `Bearer ${accessToken.trim()}`;
+  }
+  return headers;
+}
+
+export async function getPlatformIdentity(accessToken) {
+  return apiRequest("/api/v1/platform/me", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function selectAccountRole(accountRole, accessToken) {
+  return apiRequest("/api/v1/platform/role", {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ account_role: accountRole }),
+    timeoutMs: 12000,
+  });
+}
+
+export async function getClientProfile(accessToken) {
+  return apiRequest("/api/v1/platform/client/profile", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function saveClientProfile(payload, accessToken) {
+  return apiRequest("/api/v1/platform/client/profile", {
+    method: "PUT",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+    timeoutMs: 12000,
+  });
+}
+
+export async function listClientProjects(accessToken) {
+  return apiRequest("/api/v1/platform/client/projects", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function createClientProject(payload, accessToken) {
+  return apiRequest("/api/v1/platform/client/projects", {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+    timeoutMs: 15000,
+  });
+}
+
+export async function updateClientProject(projectId, payload, accessToken) {
+  return apiRequest(`/api/v1/platform/client/projects/${encodeURIComponent(projectId)}`, {
+    method: "PATCH",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+    timeoutMs: 15000,
+  });
+}
+
+export async function deleteClientProject(projectId, accessToken) {
+  return apiRequest(`/api/v1/platform/client/projects/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function listProjectDocuments(projectId, accessToken) {
+  return apiRequest(`/api/v1/platform/client/projects/${encodeURIComponent(projectId)}/documents`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function uploadProjectDocument(projectId, file, accessToken) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest(`/api/v1/platform/client/projects/${encodeURIComponent(projectId)}/documents`, {
+    method: "POST",
+    headers: authHeaders(accessToken, false),
+    body: formData,
+    timeoutMs: 30000,
+  });
+}
+
+export async function getProjectDocumentDownload(projectId, docId, accessToken) {
+  return apiRequest(
+    `/api/v1/platform/client/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/download`,
+    { method: "GET", headers: authHeaders(accessToken), timeoutMs: 12000 }
+  );
+}
+
+export async function getFreelancerProfile(accessToken) {
+  return apiRequest("/api/v1/platform/freelancer/profile", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function saveFreelancerProfile(payload, accessToken) {
+  return apiRequest("/api/v1/platform/freelancer/profile", {
+    method: "PUT",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+    timeoutMs: 15000,
+  });
+}
+
+export async function discoverFreelancers(filters, accessToken) {
+  const params = new URLSearchParams();
+  if (filters?.q) params.set("q", filters.q);
+  if (filters?.skill) params.set("skill", filters.skill);
+  if (filters?.specialization) params.set("specialization", filters.specialization);
+  if (filters?.availability) params.set("availability", filters.availability);
+  if (filters?.verifiedCertsOnly) params.set("verified_certs_only", "true");
+  const qs = params.toString();
+  return apiRequest(`/api/v1/platform/freelancers${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 15000,
+  });
+}
+
+export async function getFreelancerDetail(freelancerId, accessToken) {
+  return apiRequest(`/api/v1/platform/freelancers/${encodeURIComponent(freelancerId)}`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function listSelections(accessToken) {
+  return apiRequest("/api/v1/platform/selections", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function selectFreelancerForProject(projectId, freelancerUserId, selectionStatus, accessToken) {
+  return apiRequest(`/api/v1/platform/projects/${encodeURIComponent(projectId)}/selections`, {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({
+      freelancer_user_id: freelancerUserId,
+      selection_status: selectionStatus,
+    }),
+    timeoutMs: 15000,
+  });
+}
+
+export async function removeFreelancerSelection(projectId, freelancerId, accessToken) {
+  return apiRequest(
+    `/api/v1/platform/projects/${encodeURIComponent(projectId)}/selections/${encodeURIComponent(freelancerId)}`,
+    { method: "DELETE", headers: authHeaders(accessToken), timeoutMs: 12000 }
+  );
+}
+
+export async function listOwnCertificates(accessToken) {
+  return apiRequest("/api/v1/certificates", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 15000,
+  });
+}
+
+export async function uploadAndAnalyzeCertificate(formData, accessToken) {
+  return apiRequest("/api/v1/certificates/upload-and-analyze", {
+    method: "POST",
+    headers: authHeaders(accessToken, false),
+    body: formData,
+    timeoutMs: 35000,
+  });
+}
+
+export async function setCertificateVisibility(certId, isVisible, accessToken) {
+  return apiRequest(`/api/v1/certificates/${encodeURIComponent(certId)}/visibility`, {
+    method: "PATCH",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ is_visible_on_profile: Boolean(isVisible) }),
+    timeoutMs: 12000,
+  });
+}
+
+export async function getCertificateDownloadUrl(certId, accessToken) {
+  return apiRequest(`/api/v1/certificates/${encodeURIComponent(certId)}/download`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function deleteCertificate(certId, accessToken) {
+  return apiRequest(`/api/v1/certificates/${encodeURIComponent(certId)}`, {
+    method: "DELETE",
+    headers: authHeaders(accessToken),
+    timeoutMs: 15000,
+  });
+}
+
+export async function listOpenOpportunities(accessToken) {
+  return apiRequest("/api/v1/platform/opportunities", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function getOpenOpportunityDetail(projectId, accessToken) {
+  return apiRequest(`/api/v1/platform/opportunities/${encodeURIComponent(projectId)}`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function approveClientProjectBrief(projectId, payload, accessToken) {
+  return apiRequest(`/api/v1/platform/client/projects/${encodeURIComponent(projectId)}/approve-brief`, {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload ?? { publish_open: true }),
+    timeoutMs: 15000,
+  });
+}
+
+export async function respondToProjectInvitation(selectionId, decision, note, accessToken) {
+  return apiRequest(`/api/v1/platform/selections/${encodeURIComponent(selectionId)}/respond`, {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ decision, note: note || "" }),
+    timeoutMs: 15000,
+  });
+}
+
+export async function updateFreelancerProjectProgress(selectionId, progressPercent, accessToken) {
+  return apiRequest(`/api/v1/platform/selections/${encodeURIComponent(selectionId)}/progress`, {
+    method: "PATCH",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ workflow_status: "WORK_IN_PROGRESS", progress_percent: Number(progressPercent) }),
+    timeoutMs: 15000,
+  });
+}
+
+export async function listProjectSubmissions(selectionId, accessToken) {
+  return apiRequest(`/api/v1/platform/selections/${encodeURIComponent(selectionId)}/submissions`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function createProjectSubmission(selectionId, payload, accessToken) {
+  return apiRequest(`/api/v1/platform/selections/${encodeURIComponent(selectionId)}/submissions`, {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+    timeoutMs: 15000,
+  });
+}
+
+export async function reviewProjectSubmission(submissionId, decision, clientFeedback, accessToken) {
+  return apiRequest(`/api/v1/platform/submissions/${encodeURIComponent(submissionId)}/review`, {
+    method: "PATCH",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ decision, client_feedback: clientFeedback || "" }),
+    timeoutMs: 15000,
+  });
+}
+
+export async function listProjectMessages(selectionId, accessToken) {
+  return apiRequest(`/api/v1/platform/selections/${encodeURIComponent(selectionId)}/messages`, {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function sendProjectMessage(selectionId, body, accessToken) {
+  return apiRequest(`/api/v1/platform/selections/${encodeURIComponent(selectionId)}/messages`, {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ body }),
+    timeoutMs: 12000,
+  });
+}
+
+export async function uploadFreelancerPhoto(file, accessToken) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest("/api/v1/platform/freelancer/photo", {
+    method: "POST",
+    headers: authHeaders(accessToken, false),
+    body: formData,
+    timeoutMs: 20000,
+  });
+}
+
+export async function getFreelancerPhotoUrl(accessToken) {
+  return apiRequest("/api/v1/platform/freelancer/photo", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+export async function getFreelancerOnboardingStatus(accessToken) {
+  return apiRequest("/api/v1/platform/freelancer/onboarding-status", {
+    method: "GET",
+    headers: authHeaders(accessToken),
+    timeoutMs: 12000,
+  });
+}
+
+/**
+ * Upload & analyze a certificate with real XMLHttpRequest upload progress events.
+ */
+export function uploadCertificateWithProgress(formData, accessToken, onProgress) {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    return Promise.resolve({
+      ok: false,
+      data: null,
+      status: null,
+      error: "Backend URL is not configured (set NEXT_PUBLIC_API_BASE_URL).",
+    });
+  }
+
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${baseUrl}/api/v1/certificates/upload-and-analyze`);
+    xhr.timeout = 45000;
+    if (accessToken && typeof accessToken === "string" && accessToken.trim()) {
+      xhr.setRequestHeader("Authorization", `Bearer ${accessToken.trim()}`);
+    }
+    xhr.setRequestHeader("Accept", "application/json");
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && typeof onProgress === "function") {
+        const pct = Math.min(100, Math.round((evt.loaded / evt.total) * 100));
+        onProgress(pct, pct >= 100 ? "analyzing" : "uploading");
+      }
+    };
+
+    xhr.onload = () => {
+      let payload = null;
+      try {
+        payload = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        payload = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (!payload || typeof payload !== "object") {
+          resolve({ ok: false, data: null, status: xhr.status, error: "Backend returned invalid JSON." });
+          return;
+        }
+        resolve({ ok: true, data: payload, status: xhr.status, error: null });
+        return;
+      }
+      resolve({
+        ok: false,
+        data: null,
+        status: xhr.status,
+        error: extractSafeErrorDetail(payload, xhr.status),
+      });
+    };
+
+    xhr.onerror = () => {
+      resolve({
+        ok: false,
+        data: null,
+        status: null,
+        error: "Unable to reach the backend service. Please verify the API service is running.",
+      });
+    };
+
+    xhr.ontimeout = () => {
+      resolve({
+        ok: false,
+        data: null,
+        status: null,
+        error: "Certificate upload/analysis timed out. Please try again.",
+      });
+    };
+
+    xhr.send(formData);
+  });
 }

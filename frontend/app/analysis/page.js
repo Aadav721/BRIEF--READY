@@ -1,4 +1,5 @@
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
+import RoleGuard from "@/components/auth/RoleGuard";
 import AnalysisWorkspace from "@/components/analysis/AnalysisWorkspace";
 
 export const metadata = {
@@ -11,11 +12,13 @@ export default function AnalysisPage() {
       title="Requirement Analysis Workspace"
       description="Inspect CONFIRMED, UNCLEAR, and MISSING details alongside prioritised clarification questions."
       breadcrumbs={[
-        { label: "Dashboard", href: "/dashboard" },
+        { label: "Client Dashboard", href: "/client/dashboard" },
         { label: "Analysis" },
       ]}
     >
-      <AnalysisWorkspace />
+      <RoleGuard requiredRole="client">
+        <AnalysisWorkspace />
+      </RoleGuard>
     </WorkspaceShell>
   );
 }

@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { analyzeProjectRequest, checkBackendHealth } from "../lib/api.js";
+import { isProtectedWorkspacePath, sanitizeRedirectPath } from "../lib/authRedirect.js";
 import { formatBriefAsMarkdown, slugifyFilename, TBC } from "../lib/briefFormatter.js";
+import {
+  applyDraftOwner,
+  isWorkspaceDraftEmpty,
+  reconcileHydratedDraft,
+} from "../lib/workspaceIsolation.js";
 
 const SAMPLE_ANALYSIS_RESPONSE = {
   project_title: "Website with Login and Payments",
@@ -195,4 +202,221 @@ test("formatBriefAsMarkdown preserves To Be Confirmed and AI/User labels", () =>
   assert.match(md, /- \[ \] Login flow \[AI-Suggested\]/);
   assert.match(md, /- \[x\] SEO audit \[User\]/);
   assert.equal(slugifyFilename("Client Portal & Checkout!"), "client-portal-checkout.md");
+});
+
+test("sanitizeRedirectPath blocks open redirects and keeps safe relative paths", () => {
+  assert.equal(sanitizeRedirectPath("/dashboard"), "/dashboard");
+  assert.equal(sanitizeRedirectPath("/brief?tab=edit#scope"), "/brief?tab=edit#scope");
+  assert.equal(sanitizeRedirectPath("https://evil.example/phish"), "/dashboard");
+  assert.equal(sanitizeRedirectPath("//evil.example/phish"), "/dashboard");
+  assert.equal(sanitizeRedirectPath("/\\evil.example"), "/dashboard");
+  assert.equal(sanitizeRedirectPath("javascript:alert(1)"), "/dashboard");
+  assert.equal(sanitizeRedirectPath("/ok\r\nSet-Cookie: bad=1"), "/dashboard");
+  assert.equal(sanitizeRedirectPath(""), "/dashboard");
+  assert.equal(sanitizeRedirectPath(null, "/create"), "/create");
+});
+
+test("isProtectedWorkspacePath matches only workspace and portal routes", () => {
+  assert.equal(isProtectedWorkspacePath("/dashboard"), true);
+  assert.equal(isProtectedWorkspacePath("/create"), true);
+  assert.equal(isProtectedWorkspacePath("/analysis"), true);
+  assert.equal(isProtectedWorkspacePath("/brief"), true);
+  assert.equal(isProtectedWorkspacePath("/onboarding"), true);
+  assert.equal(isProtectedWorkspacePath("/client/profile"), true);
+  assert.equal(isProtectedWorkspacePath("/client/projects"), true);
+  assert.equal(isProtectedWorkspacePath("/freelancer/profile"), true);
+  assert.equal(isProtectedWorkspacePath("/freelancer/certificates"), true);
+  assert.equal(isProtectedWorkspacePath("/freelancers"), true);
+  assert.equal(isProtectedWorkspacePath("/freelancers/12345"), true);
+  assert.equal(isProtectedWorkspacePath("/"), false);
+  assert.equal(isProtectedWorkspacePath("/login"), false);
+  assert.equal(isProtectedWorkspacePath("/auth/callback"), false);
+});
+
+test("analyzeProjectRequest attaches Bearer token and handles 401 safely", async () => {
+  process.env.NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000";
+  const origFetch = globalThis.fetch;
+  let capturedAuth = null;
+
+  globalThis.fetch = async (_url, init) => {
+    capturedAuth = init.headers.Authorization;
+    return new Response(JSON.stringify({ detail: "Invalid or expired token." }), {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  try {
+    const res = await analyzeProjectRequest({
+      originalRequest: SAMPLE_ANALYSIS_RESPONSE.original_request,
+      accessToken: "dummy-jwt-token",
+    });
+    assert.equal(capturedAuth, "Bearer dummy-jwt-token");
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 401);
+    assert.match(res.error, /token/i);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+function makeEmptyBrief() {
+  return {
+    overview: "",
+    objectives: TBC,
+    targetAudience: TBC,
+    deadline: TBC,
+    constraints: TBC,
+    responsibilities: TBC,
+    scope: [],
+    features: [],
+    contentRequirements: [],
+    acceptanceCriteria: [],
+    confirmedRequirements: [],
+    deliverables: [],
+    pendingClarifications: [],
+    isSampleLoaded: false,
+    isAiGenerated: false,
+  };
+}
+
+function makeEmptyState() {
+  return {
+    draftOwnerUserId: null,
+    projectTitle: "",
+    rawRequest: "",
+    submittedAt: null,
+    analysisMode: "live",
+    analysisResult: null,
+    aiQuestions: [],
+    customQuestions: [],
+    briefDraft: makeEmptyBrief(),
+  };
+}
+
+test("reconcileHydratedDraft blocks User A draft when User B resolved before hydration", () => {
+  const userADraft = {
+    ...makeEmptyState(),
+    draftOwnerUserId: "user-a",
+    projectTitle: "Secret Client A Brief",
+    rawRequest: "Build private portal for Client A.",
+  };
+
+  const result = reconcileHydratedDraft({
+    parsedDraft: userADraft,
+    activeOwner: "user-b",
+    createInitialState: makeEmptyState,
+    createEmptyBriefDraft: makeEmptyBrief,
+  });
+
+  assert.equal(result.shouldClearStorage, true);
+  assert.equal(result.nextState.draftOwnerUserId, "user-b");
+  assert.equal(result.nextState.rawRequest, "");
+  assert.equal(result.nextState.projectTitle, "");
+});
+
+test("reconcileHydratedDraft discards stored draft when signed out and preserves same-user draft", () => {
+  const userADraft = {
+    ...makeEmptyState(),
+    draftOwnerUserId: "user-a",
+    rawRequest: "Legitimate draft belonging to User A.",
+  };
+
+  const signedOut = reconcileHydratedDraft({
+    parsedDraft: userADraft,
+    activeOwner: null,
+    createInitialState: makeEmptyState,
+    createEmptyBriefDraft: makeEmptyBrief,
+  });
+  assert.equal(signedOut.shouldClearStorage, true);
+  assert.equal(signedOut.nextState.rawRequest, "");
+
+  const sameUser = reconcileHydratedDraft({
+    parsedDraft: userADraft,
+    activeOwner: "user-a",
+    createInitialState: makeEmptyState,
+    createEmptyBriefDraft: makeEmptyBrief,
+  });
+  assert.equal(sameUser.shouldClearStorage, false);
+  assert.equal(sameUser.nextState.draftOwnerUserId, "user-a");
+  assert.equal(sameUser.nextState.rawRequest, "Legitimate draft belonging to User A.");
+});
+
+test("applyDraftOwner wipes draft on user switch and isWorkspaceDraftEmpty skips blank persist", () => {
+  const userAState = {
+    ...makeEmptyState(),
+    draftOwnerUserId: "user-a",
+    rawRequest: "User A draft content.",
+  };
+
+  assert.equal(isWorkspaceDraftEmpty(makeEmptyState()), true);
+  assert.equal(isWorkspaceDraftEmpty(userAState), false);
+
+  const switched = applyDraftOwner(userAState, "user-b", makeEmptyState);
+  assert.equal(switched.shouldClearStorage, true);
+  assert.equal(switched.nextState.draftOwnerUserId, "user-b");
+  assert.equal(isWorkspaceDraftEmpty(switched.nextState), true);
+
+  const kept = applyDraftOwner(userAState, "user-a", makeEmptyState);
+  assert.equal(kept.shouldClearStorage, false);
+  assert.equal(kept.nextState.rawRequest, "User A draft content.");
+});
+
+test("ProjectInputForm checks access token before submitting and uses session_expired", () => {
+  const formSrc = readFileSync(
+    new URL("../components/project/ProjectInputForm.js", import.meta.url),
+    "utf8"
+  );
+  const loginSrc = readFileSync(new URL("../app/login/page.js", import.meta.url), "utf8");
+
+  const tokenIdx = formSrc.indexOf("getAccessToken()");
+  const submitIdx = formSrc.indexOf("submitProjectRequest(");
+  assert.ok(tokenIdx > 0 && submitIdx > tokenIdx, "getAccessToken must run before submitProjectRequest");
+  assert.match(formSrc, /error=session_expired/);
+  assert.doesNotMatch(formSrc, /error=auth_link_expired/);
+
+  assert.match(loginSrc, /session_expired:\s*"Your session has expired/);
+  assert.match(loginSrc, /auth_link_expired:\s*"That confirmation or reset link/);
+});
+
+test("strict client-freelancer role separation guards brief routes and hides AI nav from freelancers", () => {
+  const shellSrc = readFileSync(
+    new URL("../components/layout/WorkspaceShell.js", import.meta.url),
+    "utf8"
+  );
+  const createSrc = readFileSync(new URL("../app/create/page.js", import.meta.url), "utf8");
+  const analysisSrc = readFileSync(new URL("../app/analysis/page.js", import.meta.url), "utf8");
+  const briefSrc = readFileSync(new URL("../app/brief/page.js", import.meta.url), "utf8");
+  const clientProjectsSrc = readFileSync(new URL("../app/client/projects/page.js", import.meta.url), "utf8");
+  const freeProjectsSrc = readFileSync(new URL("../app/freelancer/projects/page.js", import.meta.url), "utf8");
+
+  // WorkspaceShell renders AI sidebar links and New Brief ONLY when accountRole === "client"
+  assert.match(shellSrc, /accountRole === "client" && \(\s*<>\s*<span className="sidebar-nav__label">BriefReady AI<\/span>/);
+  assert.match(shellSrc, /accountRole === "client" \? \(\s*<Link href="\/create"/);
+  assert.match(shellSrc, /href:\s*"\/freelancer\/projects"/);
+
+  // Client-only AI & project pages enforce RoleGuard requiredRole="client"
+  for (const src of [createSrc, analysisSrc, briefSrc, clientProjectsSrc]) {
+    assert.match(src, /<RoleGuard requiredRole="client">/);
+  }
+
+  // Freelancer projects page enforces RoleGuard requiredRole="freelancer" and contains NO brief-generation routes
+  assert.match(freeProjectsSrc, /<RoleGuard requiredRole="freelancer">/);
+  assert.doesNotMatch(freeProjectsSrc, /href="\/create"|href="\/analysis"|href="\/brief"|analyzeProjectRequest/);
+  assert.equal(isProtectedWorkspacePath("/freelancer/projects"), true);
+
+  // All new client & freelancer portal routes are protected and strictly role-guarded
+  const clientNewRoutes = ["estimator", "recommendations", "milestones", "messages", "notifications", "meetings", "disputes", "history", "reviews"];
+  for (const r of clientNewRoutes) {
+    const src = readFileSync(new URL(`../app/client/${r}/page.js`, import.meta.url), "utf8");
+    assert.match(src, /<RoleGuard requiredRole="client">/);
+    assert.equal(isProtectedWorkspacePath(`/client/${r}`), true);
+  }
+  const freeNewRoutes = ["assistant", "matches", "planner", "portfolio", "performance", "messages", "notifications", "meetings", "disputes", "history", "reviews"];
+  for (const r of freeNewRoutes) {
+    const src = readFileSync(new URL(`../app/freelancer/${r}/page.js`, import.meta.url), "utf8");
+    assert.match(src, /<RoleGuard requiredRole="freelancer">/);
+    assert.doesNotMatch(src, /href="\/create"|href="\/analysis"|href="\/brief"|analyzeProjectRequest/);
+    assert.equal(isProtectedWorkspacePath(`/freelancer/${r}`), true);
+  }
 });

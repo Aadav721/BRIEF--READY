@@ -1,4 +1,5 @@
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
+import RoleGuard from "@/components/auth/RoleGuard";
 import ProjectInputForm from "@/components/project/ProjectInputForm";
 
 export const metadata = {
@@ -9,13 +10,15 @@ export default function CreateProjectPage() {
   return (
     <WorkspaceShell
       title="Let's Understand Your Project."
-      description="Paste the project request you received from your client. We'll help identify what is clear and what needs clarification."
+      description="Paste the project request you received or plan to submit. We'll help identify what is clear and what needs clarification."
       breadcrumbs={[
-        { label: "Dashboard", href: "/dashboard" },
+        { label: "Client Dashboard", href: "/client/dashboard" },
         { label: "New Request" },
       ]}
     >
-      <ProjectInputForm />
+      <RoleGuard requiredRole="client">
+        <ProjectInputForm />
+      </RoleGuard>
     </WorkspaceShell>
   );
 }
