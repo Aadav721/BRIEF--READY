@@ -2,7 +2,7 @@
 
 **AI-Powered Project Requirement Analysis**
 
-> "Turn unclear project requests into clear, actionable project briefs."
+> "Turn unclear project requests into clear, actionable project briefs
 
 ## 1. Project Introduction
 
