@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AuthCard from "@/components/auth/AuthCard";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import ConfirmationPendingPanel from "@/components/auth/ConfirmationPendingPanel";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
 import { selectAccountRole } from "@/lib/api";
 import { useAuth } from "@/components/providers/AuthProvider";
-
-const MIN_PASSWORD_LENGTH = 8;
+import { mapSignupError, MIN_PASSWORD_LENGTH, validateSignupFields } from "@/lib/authErrors";
 
 export default function ClientSignupPage() {
   const router = useRouter();
@@ -21,74 +21,86 @@ export default function ClientSignupPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [duplicateEmail, setDuplicateEmail] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [confirmedEmail, setConfirmedEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submitting) return;
 
-    const trimmedEmail = email.trim();
-    if (!fullName.trim() || !trimmedEmail || !password || !confirmPassword) {
-      setError("Please complete all required fields.");
-      return;
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Password and confirm password do not match.");
+    const validation = validateSignupFields({
+      fullName,
+      email,
+      password,
+      confirmPassword,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+    });
+    if (!validation.ok) {
+      setDuplicateEmail(false);
+      setError(validation.message);
       return;
     }
     if (!isSupabaseClientConfigured()) {
+      setDuplicateEmail(false);
       setError("Authentication is temporarily unavailable. Please try again later.");
       return;
     }
 
     const supabase = createClient();
-    if (!supabase) return;
+    if (!supabase) {
+      setDuplicateEmail(false);
+      setError("Authentication is temporarily unavailable. Please try again later.");
+      return;
+    }
 
     setError("");
+    setDuplicateEmail(false);
     setSubmitting(true);
 
     try {
       const nextAfterConfirm = "/onboarding?intent=client";
       const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextAfterConfirm)}`;
       const { data, error: signUpError } = await supabase.auth.signUp({
-        email: trimmedEmail,
+        email: validation.email,
         password,
         options: {
           emailRedirectTo,
-          data: { full_name: fullName.trim().slice(0, 120) },
+          data: { full_name: validation.fullName.slice(0, 120) },
         },
       });
 
       if (signUpError) {
-        const msg = (signUpError.message || "").toLowerCase();
-        if (msg.includes("already registered") || msg.includes("already exists")) {
-          setError("An account with this email already exists. Please use Client Sign In or Forgot Password.");
-        } else {
-          setError("Unable to create your account right now. Please verify your email and password.");
-        }
+        const mapped = mapSignupError(signUpError, "client");
+        setDuplicateEmail(mapped.isDuplicate);
+        setError(mapped.message);
         return;
       }
       if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        setError("An account with this email already exists. Please sign in through Client Sign In.");
+        setDuplicateEmail(true);
+        setError("An account with this email already exists. Please use Client Sign In or Forgot Password.");
         return;
       }
 
       if (data?.session?.access_token) {
-        await selectAccountRole("client", data.session.access_token);
+        const roleRes = await selectAccountRole("client", data.session.access_token);
+        if (!roleRes.ok && roleRes.status !== 409) {
+          setError("Your account was created, but role setup could not finish. Please sign in to complete onboarding.");
+          return;
+        }
         await refreshPlatformProfile();
         router.replace("/client/dashboard");
         router.refresh();
         return;
       }
 
+      setConfirmedEmail(validation.email);
       setConfirmationSent(true);
-    } catch {
-      setError("Unable to create your client account right now. Please try again.");
+    } catch (err) {
+      const mapped = mapSignupError(err, "client");
+      setDuplicateEmail(mapped.isDuplicate);
+      setError(mapped.message);
     } finally {
       setSubmitting(false);
     }
@@ -115,10 +127,14 @@ export default function ClientSignupPage() {
       }
     >
       {confirmationSent ? (
-        <div className="auth-alert auth-alert--success" role="status">
-          <strong>Check your email</strong> to confirm your Client account. Once confirmed, you will
-          lock in the <strong>Client</strong> role and enter <code>/client/dashboard</code>.
-        </div>
+        <ConfirmationPendingPanel
+          email={confirmedEmail}
+          role="client"
+          onChangeEmail={() => {
+            setConfirmationSent(false);
+            setError("");
+          }}
+        />
       ) : (
         <>
           {googleEnabled && (
@@ -134,6 +150,13 @@ export default function ClientSignupPage() {
             {error && (
               <div className="auth-alert auth-alert--error" role="alert">
                 {error}
+                {duplicateEmail && (
+                  <div style={{ marginTop: "0.5rem" }}>
+                    <Link href="/login/client" className="auth-link">Client Sign In</Link>
+                    {" · "}
+                    <Link href="/forgot-password" className="auth-link">Forgot Password</Link>
+                  </div>
+                )}
               </div>
             )}
 

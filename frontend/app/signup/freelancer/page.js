@@ -6,7 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
 import StatusBadge from "@/components/common/StatusBadge";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import ConfirmationPendingPanel from "@/components/auth/ConfirmationPendingPanel";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
+import { mapSignupError, MIN_PASSWORD_LENGTH, validateSignupFields } from "@/lib/authErrors";
 import {
   getFreelancerOnboardingStatus,
   getFreelancerPhotoUrl,
@@ -19,7 +21,6 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/components/providers/AuthProvider";
 
-const MIN_PASSWORD_LENGTH = 8;
 const MAX_CERT_BYTES = 5 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_CERT_TYPES = new Set(["application/pdf", "image/png", "image/jpeg"]);
@@ -50,6 +51,7 @@ function FreelancerSignupInner() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [confirmedEmail, setConfirmedEmail] = useState("");
   const [duplicateEmail, setDuplicateEmail] = useState(false);
   const [activeToken, setActiveToken] = useState(null);
   const [uploadPct, setUploadPct] = useState(0);
@@ -215,22 +217,15 @@ function FreelancerSignupInner() {
     setNotice("");
     setDuplicateEmail(false);
 
-    const trimmedName = account.fullName.trim();
-    const trimmedEmail = account.email.trim();
-    if (!trimmedName || trimmedName.length < 2) {
-      setError("Please enter your full name (at least 2 characters).");
-      return;
-    }
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (!account.password || account.password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
-      return;
-    }
-    if (account.password !== account.confirmPassword) {
-      setError("Password and confirm password do not match.");
+    const validation = validateSignupFields({
+      fullName: account.fullName,
+      email: account.email,
+      password: account.password,
+      confirmPassword: account.confirmPassword,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+    });
+    if (!validation.ok) {
+      setError(validation.message);
       return;
     }
     if (!isSupabaseClientConfigured()) {
@@ -238,38 +233,35 @@ function FreelancerSignupInner() {
       return;
     }
     const supabase = createClient();
-    if (!supabase) return;
+    if (!supabase) {
+      setError("Authentication is temporarily unavailable. Please try again later.");
+      return;
+    }
 
     setBusy(true);
     try {
       const nextAfterConfirm = "/onboarding?intent=freelancer";
       const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextAfterConfirm)}`;
       const { data, error: signUpError } = await supabase.auth.signUp({
-        email: trimmedEmail,
+        email: validation.email,
         password: account.password,
         options: {
           emailRedirectTo,
-          data: { full_name: trimmedName.slice(0, 120) },
+          data: { full_name: validation.fullName.slice(0, 120) },
         },
       });
 
       if (signUpError) {
-        const msg = (signUpError.message || "").toLowerCase();
-        if (msg.includes("already registered") || msg.includes("already exists")) {
-          setDuplicateEmail(true);
-          setError("An account with this email already exists. Sign in or reset your password instead.");
-        } else if (msg.includes("rate limit")) {
-          setError("Email sending rate limit reached on Supabase Auth. Please wait before retrying.");
-        } else {
-          setError("Unable to create your freelancer account right now. Check your email and password strength.");
-        }
+        const mapped = mapSignupError(signUpError, "freelancer");
+        setDuplicateEmail(mapped.isDuplicate);
+        setError(mapped.message);
         return;
       }
 
       // Supabase returns identities: [] when email confirmation is ON and the email already exists.
       if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         setDuplicateEmail(true);
-        setError("An account with this email address already exists. Please sign in through Freelancer Sign In.");
+        setError("An account with this email already exists. Please use Freelancer Sign In or Forgot Password.");
         return;
       }
 
@@ -281,15 +273,18 @@ function FreelancerSignupInner() {
           return;
         }
         await refreshPlatformProfile();
-        setProfile((prev) => ({ ...prev, displayName: trimmedName }));
+        setProfile((prev) => ({ ...prev, displayName: validation.fullName }));
         setNotice("Account created and freelancer role assigned. Complete your profile below.");
         setStep(2);
         return;
       }
 
+      setConfirmedEmail(validation.email);
       setConfirmationSent(true);
-    } catch {
-      setError("Unable to create your freelancer account right now. Please try again.");
+    } catch (err) {
+      const mapped = mapSignupError(err, "freelancer");
+      setDuplicateEmail(mapped.isDuplicate);
+      setError(mapped.message);
     } finally {
       setBusy(false);
     }
@@ -567,14 +562,14 @@ function FreelancerSignupInner() {
             <>
               {step === 1 && (
                 confirmationSent ? (
-                  <div className="auth-alert auth-alert--success" role="status">
-                    <strong>Check your email to confirm your account.</strong> After clicking the
-                    confirmation link in your inbox, you will confirm your <strong>Freelancer</strong>{" "}
-                    role and resume right at <strong>Step 2 (Profile)</strong>.
-                    <div style={{ marginTop: "0.75rem" }}>
-                      <Link href="/login/freelancer" className="auth-link">Go to Freelancer Sign In →</Link>
-                    </div>
-                  </div>
+                  <ConfirmationPendingPanel
+                    email={confirmedEmail}
+                    role="freelancer"
+                    onChangeEmail={() => {
+                      setConfirmationSent(false);
+                      setError("");
+                    }}
+                  />
                 ) : (
                   <>
                     {googleEnabled && (
