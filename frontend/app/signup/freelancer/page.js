@@ -423,6 +423,10 @@ function FreelancerSignupInner() {
       setError("Please select a PDF, PNG, or JPEG certificate file (max 5 MB).");
       return;
     }
+    if (certFile.size === 0) {
+      setError("The selected certificate file is empty (0 bytes). Please re-download or export a valid PDF, PNG, or JPEG file.");
+      return;
+    }
     if (!ALLOWED_CERT_TYPES.has(certFile.type)) {
       setError("Only PDF, PNG, and JPEG certificate files are allowed.");
       return;
@@ -691,7 +695,29 @@ function FreelancerSignupInner() {
                     </div>
                     <div className="form-group brief-span-full">
                       <label htmlFor="fs-cert-file" className="form-label">Certificate file (PDF, PNG, JPEG — max 5 MB) *</label>
-                      <input id="fs-cert-file" type="file" accept=".pdf,.png,.jpg,.jpeg" className="text-input" onChange={(e) => setCertFile(e.target.files?.[0] || null)} disabled={busy} />
+                      <input
+                        id="fs-cert-file"
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg"
+                        className="text-input"
+                        onChange={(e) => {
+                          const picked = e.target.files?.[0] || null;
+                          if (picked && picked.size === 0) {
+                            setCertFile(null);
+                            setError("The selected certificate file is empty (0 bytes). Please re-download or export a valid PDF, PNG, or JPEG file.");
+                            e.target.value = "";
+                            return;
+                          }
+                          setError("");
+                          setCertFile(picked);
+                        }}
+                        disabled={busy}
+                      />
+                      {certFile && (
+                        <p className="card-subtitle" style={{ marginTop: "0.35rem" }}>
+                          Selected: {certFile.name} ({certFile.size >= 1024 * 1024 ? `${(certFile.size / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(certFile.size / 1024))} KB`})
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -776,7 +802,7 @@ function FreelancerSignupInner() {
               {!user ? (
                 <p style={{ margin: 0 }}>
                   Already have a freelancer account?{" "}
-                  <Link href="/login/freelancer" className="auth-link">Sign in</Link>
+                  <Link href="/login/freelancer" className="auth-link" style={{ whiteSpace: "nowrap" }}>Sign in</Link>
                 </p>
               ) : (
                 <p style={{ margin: 0 }}>

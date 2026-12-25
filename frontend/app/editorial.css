@@ -1677,6 +1677,11 @@
 .auth-page .btn {
   min-height: 44px;
   gap: 0.5rem;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+  overflow-wrap: break-word;
 }
 
 .auth-page .btn:focus-visible {
@@ -1697,6 +1702,11 @@
   .auth-page .dual-role-card {
     padding: 1.25rem;
     box-shadow: 4px 4px 0 var(--ed-navy);
+  }
+
+  .auth-page .btn {
+    padding: 0.65rem 0.9rem;
+    font-size: 0.72rem;
   }
 
   .auth-page .otp-input {

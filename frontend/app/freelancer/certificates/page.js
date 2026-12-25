@@ -16,6 +16,9 @@ import {
 import { ShieldCheckIcon, TrashIcon, RefreshIcon } from "@/components/common/Icons";
 import CredibilityPanel from "@/components/trust/CredibilityPanel";
 
+const MAX_CERT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_CERT_TYPES = new Set(["application/pdf", "image/png", "image/jpeg"]);
+
 function badgeVariant(status) {
   if (status === "VERIFIED") return "connected";
   if (status === "PENDING") return "connecting";
@@ -79,6 +82,18 @@ export default function FreelancerCertificatesPage() {
     event.preventDefault();
     if (!file) {
       setError("Please select a PDF, PNG, or JPEG certificate file (max 5 MB).");
+      return;
+    }
+    if (file.size === 0) {
+      setError("The selected certificate file is empty (0 bytes). Please re-download or export a valid PDF, PNG, or JPEG file.");
+      return;
+    }
+    if (!ALLOWED_CERT_TYPES.has(file.type)) {
+      setError("Only PDF, PNG, and JPEG certificate files are allowed.");
+      return;
+    }
+    if (file.size > MAX_CERT_BYTES) {
+      setError("Certificate file exceeds the 5 MB limit.");
       return;
     }
     setSubmitting(true);
@@ -290,8 +305,23 @@ export default function FreelancerCertificatesPage() {
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg"
                   className="text-input"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0] || null;
+                    if (picked && picked.size === 0) {
+                      setFile(null);
+                      setError("The selected certificate file is empty (0 bytes). Please re-download or export a valid PDF, PNG, or JPEG file.");
+                      e.target.value = "";
+                      return;
+                    }
+                    setError("");
+                    setFile(picked);
+                  }}
                 />
+                {file && (
+                  <p className="card-subtitle" style={{ marginTop: "0.35rem" }}>
+                    Selected: {file.name} ({file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`})
+                  </p>
+                )}
               </div>
               <div className="form-group brief-span-full">
                 <label className="publish-toggle">
