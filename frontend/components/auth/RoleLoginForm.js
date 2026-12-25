@@ -5,14 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthCard from "@/components/auth/AuthCard";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import PasswordInput from "@/components/auth/PasswordInput";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
 import { getPlatformIdentity } from "@/lib/api";
+import { AUTH_QUERY_ERRORS } from "@/lib/authErrors";
 import { useAuth } from "@/components/providers/AuthProvider";
-
-const ROLE_QUERY_ERRORS = {
-  session_expired: "Your session has expired. Please sign in again to continue.",
-  auth_link_expired: "That confirmation or reset link is invalid or has expired. Please try again.",
-};
 
 function RoleLoginFormInner({ expectedRole }) {
   const isClient = expectedRole === "client";
@@ -21,14 +18,13 @@ function RoleLoginFormInner({ expectedRole }) {
   const otherLoginHref = isClient ? "/login/freelancer" : "/login/client";
   const targetDashboard = isClient ? "/client/dashboard" : "/freelancer/dashboard";
   const signupHref = isClient ? "/signup/client" : "/signup/freelancer";
-  const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === "true";
 
   const router = useRouter();
   const searchParams = useSearchParams();
   const { refreshPlatformProfile } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(ROLE_QUERY_ERRORS[searchParams.get("error")] || "");
+  const [error, setError] = useState(AUTH_QUERY_ERRORS[searchParams.get("error")] || "");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
@@ -141,14 +137,10 @@ function RoleLoginFormInner({ expectedRole }) {
         </div>
       }
     >
-      {googleEnabled && (
-        <>
-          <GoogleSignInButton next={`/onboarding?intent=${expectedRole}`} onError={setError} />
-          <div className="auth-divider" aria-hidden="true">
-            <span>or continue with email</span>
-          </div>
-        </>
-      )}
+      <GoogleSignInButton next={`/onboarding?intent=${expectedRole}`} label="Continue with Google" onError={setError} />
+      <div className="auth-divider" aria-hidden="true">
+        <span>or continue with email</span>
+      </div>
 
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         {error && (
@@ -175,17 +167,11 @@ function RoleLoginFormInner({ expectedRole }) {
         </div>
 
         <div className="form-group">
-          <div className="form-label-row">
-            <label htmlFor={`${expectedRole}-login-password`} className="form-label">
-              Password
-            </label>
-            <Link href="/forgot-password" className="auth-link auth-link--sm">
-              Forgot password?
-            </Link>
-          </div>
-          <input
+          <label htmlFor={`${expectedRole}-login-password`} className="form-label">
+            Password
+          </label>
+          <PasswordInput
             id={`${expectedRole}-login-password`}
-            type="password"
             autoComplete="current-password"
             className="text-input"
             placeholder="Enter your password"
@@ -194,10 +180,16 @@ function RoleLoginFormInner({ expectedRole }) {
             disabled={submitting}
             required
           />
+          <div className="auth-forgot-row">
+            <Link href="/forgot-password" className="auth-link auth-link--sm">
+              Forgot Password?
+            </Link>
+          </div>
         </div>
 
         <button type="submit" className="btn btn--primary btn--full" disabled={submitting}>
-          {submitting ? `Signing in as ${label}…` : `Sign In as ${label}`}
+          {submitting && <span className="auth-spinner" aria-hidden="true" />}
+          <span>{submitting ? `Signing in as ${label}…` : `Sign In as ${label}`}</span>
         </button>
       </form>
     </AuthCard>

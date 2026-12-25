@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeRedirectPath } from "@/lib/authRedirect";
+import { mapOAuthCallbackError } from "@/lib/authErrors";
 
 const ALLOWED_OTP_TYPES = new Set(["email", "signup", "recovery", "email_change"]);
+
+function resolveLoginReturnPath(nextPath) {
+  if (typeof nextPath === "string") {
+    if (nextPath.includes("intent=client")) return "/login/client";
+    if (nextPath.includes("intent=freelancer")) return "/login/freelancer";
+  }
+  return "/login";
+}
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -10,8 +19,11 @@ export async function GET(request) {
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
   const rawNext = searchParams.get("next");
+  const rawError = searchParams.get("error");
+  const rawErrorCode = searchParams.get("error_code");
   const fallbackNext = type === "recovery" ? "/auth/reset-password" : "/dashboard";
   const nextPath = sanitizeRedirectPath(rawNext, fallbackNext);
+  const loginReturnPath = resolveLoginReturnPath(nextPath);
 
   const redirectWithNoStore = (targetUrl) => {
     const response = NextResponse.redirect(targetUrl);
@@ -19,9 +31,14 @@ export async function GET(request) {
     return response;
   };
 
+  if (rawError || rawErrorCode) {
+    const safeErrorKey = mapOAuthCallbackError(rawError, rawErrorCode);
+    return redirectWithNoStore(`${origin}${loginReturnPath}?error=${encodeURIComponent(safeErrorKey)}`);
+  }
+
   const supabase = await createClient();
   if (!supabase) {
-    return redirectWithNoStore(`${origin}/login?error=auth_unconfigured`);
+    return redirectWithNoStore(`${origin}${loginReturnPath}?error=auth_unconfigured`);
   }
 
   if (code) {
@@ -29,7 +46,11 @@ export async function GET(request) {
     if (!error) {
       return redirectWithNoStore(`${origin}${nextPath}`);
     }
-  } else if (tokenHash && type && ALLOWED_OTP_TYPES.has(type)) {
+    const safeErrorKey = mapOAuthCallbackError(error.message, error.code);
+    return redirectWithNoStore(`${origin}${loginReturnPath}?error=${encodeURIComponent(safeErrorKey)}`);
+  }
+
+  if (tokenHash && type && ALLOWED_OTP_TYPES.has(type)) {
     const { error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type,
@@ -39,5 +60,5 @@ export async function GET(request) {
     }
   }
 
-  return redirectWithNoStore(`${origin}/login?error=auth_link_expired`);
+  return redirectWithNoStore(`${origin}${loginReturnPath}?error=auth_link_expired`);
 }

@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
 import StatusBadge from "@/components/common/StatusBadge";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import PasswordInput from "@/components/auth/PasswordInput";
+import PasswordStrengthMeter from "@/components/auth/PasswordStrengthMeter";
 import ConfirmationPendingPanel from "@/components/auth/ConfirmationPendingPanel";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
 import { mapSignupError, MIN_PASSWORD_LENGTH, validateSignupFields } from "@/lib/authErrors";
@@ -41,7 +43,6 @@ function FreelancerSignupInner() {
 
   const { user, loading: authLoading, platformProfile, profileLoading, getAccessToken, refreshPlatformProfile } =
     useAuth();
-  const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === "true";
 
   const [step, setStep] = useState(
     Number.isFinite(requestedStep) && requestedStep >= 1 && requestedStep <= 4 ? requestedStep : 1
@@ -572,12 +573,8 @@ function FreelancerSignupInner() {
                   />
                 ) : (
                   <>
-                    {googleEnabled && (
-                      <>
-                        <GoogleSignInButton next="/onboarding?intent=freelancer" label="Sign up with Google" onError={setError} />
-                        <div className="auth-divider" aria-hidden="true"><span>or register with email</span></div>
-                      </>
-                    )}
+                    <GoogleSignInButton next="/onboarding?intent=freelancer" label="Continue with Google" onError={setError} />
+                    <div className="auth-divider" aria-hidden="true"><span>or register with email</span></div>
                     <form className="auth-form" onSubmit={handleStep1} noValidate>
                       <div className="form-group">
                         <label htmlFor="fs-name" className="form-label">Full name *</label>
@@ -590,15 +587,17 @@ function FreelancerSignupInner() {
                       <div className="brief-form-grid">
                         <div className="form-group">
                           <label htmlFor="fs-pass" className="form-label">Password *</label>
-                          <input id="fs-pass" type="password" className="text-input" value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} placeholder="At least 8 characters" disabled={busy} required />
+                          <PasswordInput id="fs-pass" autoComplete="new-password" className="text-input" value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} placeholder="At least 8 characters" disabled={busy} aria-describedby="fs-password-strength" required />
+                          <PasswordStrengthMeter id="fs-password-strength" password={account.password} />
                         </div>
                         <div className="form-group">
                           <label htmlFor="fs-conf" className="form-label">Confirm password *</label>
-                          <input id="fs-conf" type="password" className="text-input" value={account.confirmPassword} onChange={(e) => setAccount({ ...account, confirmPassword: e.target.value })} placeholder="Re-enter password" disabled={busy} required />
+                          <PasswordInput id="fs-conf" autoComplete="new-password" className="text-input" value={account.confirmPassword} onChange={(e) => setAccount({ ...account, confirmPassword: e.target.value })} placeholder="Re-enter password" disabled={busy} required />
                         </div>
                       </div>
                       <button type="submit" className="btn btn--primary btn--full" disabled={busy}>
-                        {busy ? "Creating account…" : "Create Freelancer Account & Continue"}
+                        {busy && <span className="auth-spinner" aria-hidden="true" />}
+                        <span>{busy ? "Creating account…" : "Create Freelancer Account & Continue"}</span>
                       </button>
                     </form>
                   </>
@@ -751,7 +750,7 @@ function FreelancerSignupInner() {
                     <p>
                       Only verified certificates display a <strong>Verified</strong> badge. OCR text extraction is not proof of authenticity, and AI detection alone never rejects a certificate.
                       {!adminPersisted && (
-                        <> Server-side system analysis rows require backend <code>SUPABASE_SERVICE_ROLE_KEY</code>; initial certificate &amp; submission audit log persist immediately in PostgreSQL.</>
+                        <> Detailed server-side analysis records are awaiting backend verification configuration; your certificate and initial submission audit log are saved immediately in PostgreSQL.</>
                       )}
                     </p>
                   </div>

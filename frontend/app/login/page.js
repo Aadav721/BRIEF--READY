@@ -1,21 +1,24 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import { AUTH_QUERY_ERRORS } from "@/lib/authErrors";
 import { LayersIcon, ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
 
 const QUERY_ERRORS = {
+  ...AUTH_QUERY_ERRORS,
   session_expired: "Your session has expired. Please sign in again to continue.",
   auth_link_expired: "That confirmation or reset link is invalid or has expired. Please try again.",
-  auth_unconfigured:
-    "Authentication is temporarily unavailable. Please try again later.",
 };
 
 function LoginSelectionContent() {
   const searchParams = useSearchParams();
+  const [oauthError, setOauthError] = useState("");
   const queryError = QUERY_ERRORS[searchParams.get("error")] || "";
+  const activeError = oauthError || queryError;
 
   return (
     <main className="auth-page">
@@ -33,9 +36,9 @@ function LoginSelectionContent() {
           </p>
         </header>
 
-        {queryError && (
+        {activeError && (
           <div className="auth-alert auth-alert--error" role="alert">
-            {queryError}
+            {activeError}
           </div>
         )}
 
@@ -83,6 +86,15 @@ function LoginSelectionContent() {
               </Link>
             </p>
           </article>
+        </section>
+
+        <section className="dual-auth-oauth" aria-label="Single sign-on">
+          <div className="auth-divider" aria-hidden="true">
+            <span>or continue with Google</span>
+          </div>
+          <div className="dual-auth-oauth__btn">
+            <GoogleSignInButton next="/dashboard" label="Continue with Google" onError={setOauthError} />
+          </div>
         </section>
 
         <p className="auth-back">

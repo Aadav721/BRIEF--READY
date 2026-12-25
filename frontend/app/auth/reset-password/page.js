@@ -4,9 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AuthCard from "@/components/auth/AuthCard";
+import PasswordInput from "@/components/auth/PasswordInput";
+import PasswordStrengthMeter from "@/components/auth/PasswordStrengthMeter";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
-
-const MIN_PASSWORD_LENGTH = 8;
+import {
+  evaluatePasswordStrength,
+  mapPasswordUpdateError,
+  MIN_PASSWORD_LENGTH,
+} from "@/lib/authErrors";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -33,7 +38,10 @@ export default function ResetPasswordPage() {
       .getUser()
       .then(({ data, error: userError }) => {
         if (!active) return;
-        setHasSession(!userError && Boolean(data?.user));
+        setHasSession(!userError && Boolean(data?.user) && data.user.is_anonymous !== true);
+      })
+      .catch(() => {
+        if (active) setHasSession(false);
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -43,21 +51,38 @@ export default function ResetPasswordPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!updated) return undefined;
+    const timer = window.setTimeout(() => {
+      router.replace("/dashboard");
+      router.refresh();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [updated, router]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submitting) return;
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+    const strength = evaluatePasswordStrength(password);
+    if (!strength.ok) {
+      setError(strength.message);
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError("New password and confirm new password do not match.");
       return;
     }
 
+    if (!isSupabaseClientConfigured()) {
+      setError("Authentication is temporarily unavailable. Please try again later.");
+      return;
+    }
     const supabase = createClient();
-    if (!supabase) return;
+    if (!supabase) {
+      setError("Authentication is temporarily unavailable. Please try again later.");
+      return;
+    }
 
     setError("");
     setSubmitting(true);
@@ -65,19 +90,25 @@ export default function ResetPasswordPage() {
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
-        setError("Unable to update password. Please request a fresh reset link and try again.");
+        const mapped = mapPasswordUpdateError(updateError);
+        if (mapped.sessionExpired) {
+          setHasSession(false);
+        }
+        setError(mapped.message);
         return;
       }
 
       // Best-effort revoke other active sessions after a password change.
       await supabase.auth.signOut({ scope: "others" }).catch(() => {});
+      setPassword("");
+      setConfirmPassword("");
       setUpdated(true);
-      setTimeout(() => {
-        router.replace("/dashboard");
-        router.refresh();
-      }, 1200);
-    } catch {
-      setError("Unable to update password right now. Please try again.");
+    } catch (err) {
+      const mapped = mapPasswordUpdateError(err);
+      if (mapped.sessionExpired) {
+        setHasSession(false);
+      }
+      setError(mapped.message);
     } finally {
       setSubmitting(false);
     }
@@ -85,23 +116,45 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthCard
-      title="Choose a new password"
-      description="Enter a strong new password for your BriefReady account."
+      eyebrow="[ RECOVERY ] // NEW PASSWORD"
+      title="Reset your password"
+      description="Choose a strong, unique password for your BriefReady account."
+      footer={
+        !updated ? (
+          <>
+            <span>Need a fresh code? </span>
+            <Link href="/forgot-password" className="auth-link">
+              Restart recovery
+            </Link>
+          </>
+        ) : null
+      }
     >
       {checking ? (
-        <p className="auth-card__subtitle">Verifying reset link…</p>
+        <p className="auth-card__subtitle" role="status">
+          Verifying recovery session…
+        </p>
       ) : updated ? (
-        <div className="auth-alert auth-alert--success" role="status">
-          Password updated successfully. Redirecting to your dashboard…
+        <div className="auth-form">
+          <div className="auth-alert auth-alert--success" role="status" aria-live="polite">
+            Your password has been updated successfully. Other active sessions have been signed
+            out. Redirecting to your workspace…
+          </div>
+          <Link href="/dashboard" className="btn btn--primary btn--full">
+            Continue to Dashboard
+          </Link>
         </div>
       ) : !hasSession ? (
         <div className="auth-form">
           <div className="auth-alert auth-alert--error" role="alert">
-            This password reset link is invalid or has expired. Open reset links in the same
-            browser where you requested them.
+            {error ||
+              "Your password recovery session is invalid or has expired. Request a new verification code to continue."}
           </div>
           <Link href="/forgot-password" className="btn btn--primary btn--full">
-            Request a New Reset Link
+            Request a New Verification Code
+          </Link>
+          <Link href="/login" className="btn btn--ghost btn--full">
+            Back to Sign In
           </Link>
         </div>
       ) : (
@@ -116,9 +169,8 @@ export default function ResetPasswordPage() {
             <label htmlFor="reset-password" className="form-label">
               New password
             </label>
-            <input
+            <PasswordInput
               id="reset-password"
-              type="password"
               autoComplete="new-password"
               minLength={MIN_PASSWORD_LENGTH}
               className="text-input"
@@ -126,17 +178,18 @@ export default function ResetPasswordPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={submitting}
+              aria-describedby="reset-password-strength"
               required
             />
+            <PasswordStrengthMeter id="reset-password-strength" password={password} />
           </div>
 
           <div className="form-group">
             <label htmlFor="reset-confirm" className="form-label">
               Confirm new password
             </label>
-            <input
+            <PasswordInput
               id="reset-confirm"
-              type="password"
               autoComplete="new-password"
               className="text-input"
               placeholder="Re-enter your new password"
@@ -148,7 +201,8 @@ export default function ResetPasswordPage() {
           </div>
 
           <button type="submit" className="btn btn--primary btn--full" disabled={submitting}>
-            {submitting ? "Updating password…" : "Update Password"}
+            {submitting && <span className="auth-spinner" aria-hidden="true" />}
+            <span>{submitting ? "Updating password…" : "Update Password"}</span>
           </button>
         </form>
       )}

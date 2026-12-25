@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AuthCard from "@/components/auth/AuthCard";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import PasswordInput from "@/components/auth/PasswordInput";
+import PasswordStrengthMeter from "@/components/auth/PasswordStrengthMeter";
 import ConfirmationPendingPanel from "@/components/auth/ConfirmationPendingPanel";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
 import { selectAccountRole } from "@/lib/api";
@@ -14,7 +16,6 @@ import { mapSignupError, MIN_PASSWORD_LENGTH, validateSignupFields } from "@/lib
 export default function ClientSignupPage() {
   const router = useRouter();
   const { refreshPlatformProfile } = useAuth();
-  const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === "true";
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -137,14 +138,10 @@ export default function ClientSignupPage() {
         />
       ) : (
         <>
-          {googleEnabled && (
-            <>
-              <GoogleSignInButton next="/onboarding?intent=client" label="Sign up with Google" onError={setError} />
-              <div className="auth-divider" aria-hidden="true">
-                <span>or create with email</span>
-              </div>
-            </>
-          )}
+          <GoogleSignInButton next="/onboarding?intent=client" label="Continue with Google" onError={setError} />
+          <div className="auth-divider" aria-hidden="true">
+            <span>or create with email</span>
+          </div>
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {error && (
@@ -172,16 +169,18 @@ export default function ClientSignupPage() {
 
             <div className="form-group">
               <label htmlFor="cs-password" className="form-label">Password</label>
-              <input id="cs-password" type="password" autoComplete="new-password" className="text-input" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} required />
+              <PasswordInput id="cs-password" autoComplete="new-password" className="text-input" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} aria-describedby="cs-password-strength" required />
+              <PasswordStrengthMeter id="cs-password-strength" password={password} />
             </div>
 
             <div className="form-group">
               <label htmlFor="cs-confirm" className="form-label">Confirm password</label>
-              <input id="cs-confirm" type="password" autoComplete="new-password" className="text-input" placeholder="Re-enter password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={submitting} required />
+              <PasswordInput id="cs-confirm" autoComplete="new-password" className="text-input" placeholder="Re-enter password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={submitting} required />
             </div>
 
             <button type="submit" className="btn btn--primary btn--full" disabled={submitting}>
-              {submitting ? "Creating client account…" : "Create Client Account"}
+              {submitting && <span className="auth-spinner" aria-hidden="true" />}
+              <span>{submitting ? "Creating client account…" : "Create Client Account"}</span>
             </button>
           </form>
         </>

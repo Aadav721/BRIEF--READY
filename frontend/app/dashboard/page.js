@@ -16,6 +16,8 @@ export default function DashboardRedirectPage() {
       router.replace("/client/dashboard");
     } else if (role === "freelancer") {
       router.replace("/freelancer/dashboard");
+    } else if (role === "admin") {
+      router.replace("/admin");
     } else {
       router.replace("/onboarding");
     }

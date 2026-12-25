@@ -1,10 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import { LayersIcon, ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
 
 export default function SignupSelectionPage() {
+  const [oauthError, setOauthError] = useState("");
+
   return (
     <main className="auth-page">
       <div className="dual-auth-shell">
@@ -20,6 +24,12 @@ export default function SignupSelectionPage() {
             locked once assigned.
           </p>
         </header>
+
+        {oauthError && (
+          <div className="auth-alert auth-alert--error" role="alert">
+            {oauthError}
+          </div>
+        )}
 
         <section className="dual-auth-grid" aria-label="Choose account type">
           <article className="dual-role-card">
@@ -65,6 +75,15 @@ export default function SignupSelectionPage() {
               </Link>
             </p>
           </article>
+        </section>
+
+        <section className="dual-auth-oauth" aria-label="Single sign-on">
+          <div className="auth-divider" aria-hidden="true">
+            <span>or continue with Google</span>
+          </div>
+          <div className="dual-auth-oauth__btn">
+            <GoogleSignInButton next="/onboarding" label="Continue with Google" onError={setOauthError} />
+          </div>
         </section>
 
         <p className="auth-back">

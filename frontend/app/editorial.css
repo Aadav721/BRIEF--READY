@@ -1565,3 +1565,142 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+
+.auth-page .auth-divider span {
+  background: #fbf8f1;
+}
+
+.auth-page .dual-auth-oauth .auth-divider span {
+  background: var(--ed-paper);
+}
+
+.auth-page .auth-google-btn {
+  background: #ffffff;
+  color: var(--ed-ink);
+  border: 1px solid var(--ed-ink);
+  min-height: 44px;
+}
+
+.auth-page .auth-google-btn:hover:not(:disabled) {
+  background: var(--ed-paper-deep);
+  border-color: var(--ed-red);
+  color: var(--ed-ink);
+}
+
+.auth-page .auth-google-btn:focus-visible {
+  outline: 2px solid var(--ed-red);
+  outline-offset: 2px;
+}
+
+.auth-page .auth-google-btn:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.auth-page .auth-google-hint {
+  font-family: var(--ed-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--ed-muted);
+}
+
+.auth-page .password-field__toggle {
+  border-radius: 0;
+  color: var(--ed-muted);
+}
+
+.auth-page .password-field__toggle:hover:not(:disabled) {
+  background: var(--ed-paper-deep);
+  color: var(--ed-ink);
+}
+
+.auth-page .password-field__toggle:focus-visible {
+  outline: 2px solid var(--ed-red);
+  outline-offset: -2px;
+  color: var(--ed-ink);
+}
+
+.auth-page .otp-input {
+  font-family: var(--ed-mono);
+  letter-spacing: 0.36em;
+  font-size: 1.35rem;
+}
+
+.auth-page .auth-attempts-note {
+  color: var(--ed-muted);
+  font-size: 0.78rem;
+}
+
+.auth-page .password-strength__header {
+  font-family: var(--ed-mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.auth-page .password-strength__label,
+.auth-page .password-strength__hint {
+  color: var(--ed-muted);
+}
+
+.auth-page .password-strength__value--weak {
+  color: var(--ed-red-dark);
+}
+
+.auth-page .password-strength__value--fair {
+  color: #9a5800;
+}
+
+.auth-page .password-strength__value--good,
+.auth-page .password-strength__value--strong {
+  color: #084d37;
+}
+
+.auth-page .password-strength__bar {
+  border-radius: 0;
+  background: rgba(16, 26, 46, 0.14);
+}
+
+.auth-page .password-strength__bar.is-filled.is-weak {
+  background: var(--ed-red);
+}
+
+.auth-page .password-strength__bar.is-filled.is-fair {
+  background: #c27803;
+}
+
+.auth-page .password-strength__bar.is-filled.is-good,
+.auth-page .password-strength__bar.is-filled.is-strong {
+  background: #0b6e4f;
+}
+
+.auth-page .btn {
+  min-height: 44px;
+  gap: 0.5rem;
+}
+
+.auth-page .btn:focus-visible {
+  outline: 2px solid var(--ed-red);
+  outline-offset: 2px;
+}
+
+.auth-page .auth-alert {
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .auth-page {
+    padding: 1.5rem 0.9rem;
+  }
+
+  .auth-page .card.auth-card,
+  .auth-page .dual-role-card {
+    padding: 1.25rem;
+    box-shadow: 4px 4px 0 var(--ed-navy);
+  }
+
+  .auth-page .otp-input {
+    font-size: 1.15rem;
+    letter-spacing: 0.25em;
+  }
+}

@@ -187,3 +187,19 @@ export const LockIcon = (props) => (
     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
   </IconBase>
 );
+
+export const EyeIcon = (props) => (
+  <IconBase {...props}>
+    <path d="M2.06 12.35a1 1 0 0 1 0-.7C3.42 7.6 7.36 5 12 5s8.58 2.6 9.94 6.65a1 1 0 0 1 0 .7C20.58 16.4 16.64 19 12 19s-8.58-2.6-9.94-6.65Z" />
+    <circle cx="12" cy="12" r="3" />
+  </IconBase>
+);
+
+export const EyeOffIcon = (props) => (
+  <IconBase {...props}>
+    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c4.64 0 8.58 2.6 9.94 6.65a1 1 0 0 1 0 .7 10.97 10.97 0 0 1-1.95 3.31" />
+    <path d="M6.61 6.61A11 11 0 0 0 2.06 11.65a1 1 0 0 0 0 .7C3.42 16.4 7.36 19 12 19a10.4 10.4 0 0 0 5.39-1.61" />
+    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+    <path d="m2 2 20 20" />
+  </IconBase>
+);
