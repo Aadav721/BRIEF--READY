@@ -13,9 +13,9 @@ export default function CursorGlow() {
     const glow = glowRef.current;
     if (!glow) return undefined;
 
-    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const noHover = window.matchMedia && window.matchMedia("(hover: none)").matches;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (coarse || reduced) return undefined;
+    if (noHover || reduced) return undefined;
 
     let x = window.innerWidth / 2;
     let y = window.innerHeight / 2;

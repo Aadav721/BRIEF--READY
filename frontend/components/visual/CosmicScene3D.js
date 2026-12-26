@@ -253,11 +253,11 @@ export default function CosmicScene3D({ variant = "hero" }) {
     const masterGroup = new THREE.Group();
     const getBaseX = (w) => {
       if (isAuth) return 0;
-      return w >= 1024 ? 1.55 : 0;
+      return w >= 1024 ? 2.75 : 0;
     };
     const getBaseScale = (w) => {
       if (isAuth) return w >= 768 ? 0.92 : 0.72;
-      return w >= 1024 ? 1.0 : w >= 768 ? 0.85 : 0.66;
+      return w >= 1024 ? 1.12 : w >= 768 ? 0.88 : 0.7;
     };
     masterGroup.position.set(getBaseX(initial.w), 0, 0);
     masterGroup.scale.setScalar(getBaseScale(initial.w));
@@ -455,9 +455,9 @@ export default function CosmicScene3D({ variant = "hero" }) {
     const clock = new THREE.Clock();
 
     const renderFrame = (elapsed, nowMs) => {
-      pointer.x += (pointer.tx - pointer.x) * 0.045;
-      pointer.y += (pointer.ty - pointer.y) * 0.045;
-      scrollSmooth += (scrollTarget - scrollSmooth) * 0.055;
+      pointer.x += (pointer.tx - pointer.x) * 0.055;
+      pointer.y += (pointer.ty - pointer.y) * 0.055;
+      scrollSmooth += (scrollTarget - scrollSmooth) * 0.1;
 
       if (!drag.active) {
         drag.rotY += drag.velY;
