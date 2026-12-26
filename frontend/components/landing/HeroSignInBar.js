@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { ArrowRightIcon } from "@/components/common/Icons";
 
 export default function HeroSignInBar() {
   const { user, platformProfile } = useAuth();
@@ -17,35 +18,31 @@ export default function HeroSignInBar() {
 
   if (user) {
     return (
-      <div className="ed-hero-signin" role="region" aria-label="Workspace access">
-        <span className="ed-hero-signin__label">Workspace Ready</span>
-        <Link href={dashboardHref} className="ed-btn ed-btn--accent ed-hero-signin__btn">
+      <div className="br-portal-strip" role="region" aria-label="Workspace access">
+        <span className="br-live-dot" aria-hidden="true" />
+        <span className="br-portal-strip__label">Signed in</span>
+        <Link href={dashboardHref} className="br-portal-strip__link">
           <span>Open Dashboard</span>
-          <span aria-hidden="true">↗</span>
+          <ArrowRightIcon size={13} />
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="ed-hero-signin" role="region" aria-label="Sign in">
-      <Link href="/login" className="ed-btn ed-btn--accent ed-hero-signin__btn">
-        <span>Sign In</span>
-        <span aria-hidden="true">↗</span>
+    <div className="br-portal-strip" role="region" aria-label="Account portal shortcuts">
+      <span className="br-portal-strip__label">Portals</span>
+      <Link href="/login/client" className="br-portal-strip__link">
+        Client
       </Link>
-      <nav className="ed-hero-signin__links" aria-label="Account portals">
-        <Link href="/login/client" className="ed-hero-signin__link">
-          Client
-        </Link>
-        <span className="ed-hero-signin__sep" aria-hidden="true">·</span>
-        <Link href="/login/freelancer" className="ed-hero-signin__link">
-          Freelancer
-        </Link>
-        <span className="ed-hero-signin__sep" aria-hidden="true">·</span>
-        <Link href="/signup" className="ed-hero-signin__link">
-          Create Account
-        </Link>
-      </nav>
+      <span className="br-portal-strip__sep" aria-hidden="true">/</span>
+      <Link href="/login/freelancer" className="br-portal-strip__link">
+        Freelancer
+      </Link>
+      <span className="br-portal-strip__sep" aria-hidden="true">/</span>
+      <Link href="/signup" className="br-portal-strip__link br-c-accent">
+        Create Account
+      </Link>
     </div>
   );
 }

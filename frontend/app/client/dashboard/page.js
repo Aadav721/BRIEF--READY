@@ -7,6 +7,7 @@ import RoleGuard from "@/components/auth/RoleGuard";
 import BackendStatusCard from "@/components/dashboard/BackendStatusCard";
 import ProjectHealthCard from "@/components/collaboration/ProjectHealthCard";
 import StatusBadge from "@/components/common/StatusBadge";
+import { SkeletonLine } from "@/components/common/Skeleton";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import {
@@ -22,6 +23,9 @@ import {
   FileTextIcon,
   ArrowRightIcon,
   ShieldCheckIcon,
+  SparklesIcon,
+  UsersIcon,
+  TrendingUpIcon,
 } from "@/components/common/Icons";
 
 function ClientDashboardContent() {
@@ -57,8 +61,92 @@ function ClientDashboardContent() {
     };
   }, [getAccessToken]);
 
+  const activeProjectsCount = projects.filter(
+    (p) => p.status === "ASSIGNED" || p.status === "WORK_IN_PROGRESS" || p.status === "SUBMITTED_FOR_REVIEW" || p.status === "OPEN"
+  ).length;
+
+  const greetingName =
+    clientProfile?.contact_name ||
+    platformProfile?.display_name ||
+    user?.user_metadata?.full_name ||
+    "there";
+
   return (
     <div className="analysis-stack">
+      {/* Personalized Welcome Banner */}
+      <section className="dash-hero dash-hero--client" aria-label="Client welcome overview">
+        <div className="dash-hero__glow" aria-hidden="true" />
+        <div className="dash-hero__copy">
+          <span className="dash-hero__eyebrow">
+            <span className="br-live-dot" aria-hidden="true" />
+            CLIENT WORKSPACE · SUPABASE RLS
+          </span>
+          <h2 className="dash-hero__title">Welcome back, {greetingName}</h2>
+          <p className="dash-hero__subtitle">
+            Turn vague ideas into verified briefs, review live execution progress, and discover
+            talent from one calm command center.
+          </p>
+        </div>
+        <div className="dash-hero__actions">
+          <Link href="/create" className="btn btn--primary">
+            <SparklesIcon size={15} />
+            <span>Analyse New Request</span>
+          </Link>
+          <Link href="/client/projects" className="btn btn--secondary">
+            <PlusCircleIcon size={15} />
+            <span>Create Project</span>
+          </Link>
+        </div>
+      </section>
+
+      {/* Dynamic Real-Data KPI Strip */}
+      <section className="kpi-grid" aria-label="Real-time workspace statistics">
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Total Projects</span>
+            <span className="kpi-card__icon kpi-card__icon--violet"><LayersIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : projects.length}
+          </div>
+          <span className="kpi-card__hint">Saved under your account</span>
+        </article>
+
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Active / Open</span>
+            <span className="kpi-card__icon kpi-card__icon--cyan"><TrendingUpIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : activeProjectsCount}
+          </div>
+          <span className="kpi-card__hint">Open, assigned, or in review</span>
+        </article>
+
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Selections</span>
+            <span className="kpi-card__icon kpi-card__icon--blue"><ShieldCheckIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : selections.length}
+          </div>
+          <span className="kpi-card__hint">Shortlisted or assigned talent</span>
+        </article>
+
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Published Talent</span>
+            <span className="kpi-card__icon kpi-card__icon--cyan"><UsersIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : freelancers.length}
+          </div>
+          <span className="kpi-card__hint">Available to browse &amp; compare</span>
+        </article>
+      </section>
+
+      {/* Quick Action Cards */}
       <section className="workflow-grid" aria-label="Client quick actions">
         <Link href="/client/profile" className="workflow-card">
           <div className="workflow-card__icon">
@@ -100,6 +188,44 @@ function ClientDashboardContent() {
         </Link>
       </section>
 
+      {/* BriefReady AI Requirement Studio */}
+      <section className="card card--glow" aria-label="BriefReady AI Requirement Studio">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">BriefReady AI Requirement Studio</h2>
+            <p className="card-subtitle">
+              Turn vague ideas into verified CONFIRMED / UNCLEAR / MISSING project briefs, then import into a Client Project.
+            </p>
+          </div>
+          <StatusBadge label="Live AI Active" variant="connected" />
+        </div>
+        <div className="platform-inline-actions">
+          <Link href="/create" className="btn btn--primary btn--sm">
+            <PlusCircleIcon size={15} /> Analyse New Request
+          </Link>
+          <Link href="/analysis" className="btn btn--secondary btn--sm">
+            <SearchCheckIcon size={15} /> View Analysis
+          </Link>
+          <Link href="/brief" className="btn btn--secondary btn--sm">
+            <FileTextIcon size={15} /> Open Brief Editor
+          </Link>
+          <Link href="/client/estimator" className="btn btn--ghost btn--sm">
+            Cost Estimator →
+          </Link>
+        </div>
+        {hasSessionDraft && (
+          <div className="dash-draft-pill">
+            <SparklesIcon size={14} />
+            <span>
+              Active session draft: <strong>{projectTitle || "Untitled"}</strong>{" "}
+              ({hasLiveAnalysis ? "AI analysed" : "draft"}
+              {submittedAt ? ` · ${new Date(submittedAt).toLocaleString()}` : ""})
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* Client Profile Snapshot */}
       <section className="card">
         <div className="card-header">
           <div>
@@ -127,6 +253,7 @@ function ClientDashboardContent() {
         </div>
       </section>
 
+      {/* Recent Projects */}
       <section className="card">
         <div className="card-header">
           <div>
@@ -138,11 +265,23 @@ function ClientDashboardContent() {
           </Link>
         </div>
         {loading ? (
-          <p className="card-subtitle">Loading projects…</p>
+          <div className="dash-skeleton-stack">
+            <SkeletonLine height={48} />
+            <SkeletonLine height={48} />
+          </div>
         ) : projects.length === 0 ? (
-          <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
-            No projects created yet. Create a project directly or analyze a request with BriefReady AI first.
-          </p>
+          <div className="empty-state">
+            <div className="empty-state__icon">
+              <LayersIcon size={24} />
+            </div>
+            <h3 className="empty-state__title">No projects created yet</h3>
+            <p className="empty-state__desc">
+              Create a project directly or analyze a raw request with BriefReady AI first.
+            </p>
+            <Link href="/create" className="btn btn--primary btn--sm">
+              <SparklesIcon size={15} /> Start with AI Analysis
+            </Link>
+          </div>
         ) : (
           <ul className="brief-item-list" style={{ marginTop: "0.75rem" }}>
             {projects.slice(0, 5).map((p) => (
@@ -162,35 +301,6 @@ function ClientDashboardContent() {
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">BriefReady AI Requirement Studio</h2>
-            <p className="card-subtitle">
-              Turn vague ideas into verified CONFIRMED / UNCLEAR / MISSING project briefs, then import into a Client Project.
-            </p>
-          </div>
-          <StatusBadge label="Live AI Active" variant="connected" />
-        </div>
-        <div className="platform-inline-actions">
-          <Link href="/create" className="btn btn--primary btn--sm">
-            <PlusCircleIcon size={15} /> Analyse New Request
-          </Link>
-          <Link href="/analysis" className="btn btn--secondary btn--sm">
-            <SearchCheckIcon size={15} /> View Analysis
-          </Link>
-          <Link href="/brief" className="btn btn--secondary btn--sm">
-            <FileTextIcon size={15} /> Open Brief Editor
-          </Link>
-        </div>
-        {hasSessionDraft && (
-          <p className="card-subtitle" style={{ marginTop: "0.75rem" }}>
-            Active session draft: <strong>{projectTitle || "Untitled"}</strong>{" "}
-            ({hasLiveAnalysis ? "AI analysed" : "draft"}{submittedAt ? ` · ${new Date(submittedAt).toLocaleString()}` : ""})
-          </p>
         )}
       </section>
 

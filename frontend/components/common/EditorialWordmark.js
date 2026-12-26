@@ -1,16 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import BrandLogo from "@/components/common/BrandLogo";
 
-export default function EditorialWordmark({ href = "/", inverted = false, compact = false }) {
-  return (
-    <Link
-      href={href}
-      className={`ed-wordmark ${inverted ? "ed-wordmark--inverted" : ""} ${compact ? "ed-wordmark--compact" : ""}`}
-      aria-label="BriefReady Home"
-    >
-      <span className="ed-wordmark__line">BRIEF</span>
-      <span className="ed-wordmark__line ed-wordmark__line--accent">READY</span>
-    </Link>
-  );
+/**
+ * Unified futuristic BriefReady wordmark wrapper.
+ * Retained under EditorialWordmark for backwards compatibility across auth pages.
+ */
+export default function EditorialWordmark({ href = "/", compact = false }) {
+  return <BrandLogo href={href} compact={false} size={compact ? 26 : 32} />;
 }

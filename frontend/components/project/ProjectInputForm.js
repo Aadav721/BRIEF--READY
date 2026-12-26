@@ -10,6 +10,7 @@ import {
   AlertTriangleIcon,
   ArrowRightIcon,
   CheckCircleIcon,
+  CpuIcon,
   HelpCircleIcon,
   SparklesIcon,
   TrashIcon,
@@ -17,6 +18,12 @@ import {
 
 const MIN_CHARS = 10;
 const MAX_CHARS = 20000;
+
+const AI_STAGES = [
+  "Authenticating request & sending to FastAPI analysis engine…",
+  "Extracting explicit, ambiguous, and missing requirements with Gemini…",
+  "Running verbatim source-excerpt validation before displaying results…",
+];
 
 export default function ProjectInputForm() {
   const router = useRouter();
@@ -34,6 +41,7 @@ export default function ProjectInputForm() {
   const [requestText, setRequestText] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [stageIdx, setStageIdx] = useState(0);
 
   const submittingRef = useRef(false);
   const abortControllerRef = useRef(null);
@@ -45,6 +53,17 @@ export default function ProjectInputForm() {
     // Sync only once when sessionStorage hydrates on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
+
+  useEffect(() => {
+    if (!submitting) {
+      setStageIdx(0);
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      setStageIdx((prev) => Math.min(prev + 1, AI_STAGES.length - 1));
+    }, 2400);
+    return () => window.clearInterval(timer);
+  }, [submitting]);
 
   useEffect(() => {
     return () => {
@@ -75,7 +94,6 @@ export default function ProjectInputForm() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    // Prevent accidental duplicate submissions.
     if (submittingRef.current) {
       return;
     }
@@ -99,6 +117,7 @@ export default function ProjectInputForm() {
 
     setError("");
     setSubmitting(true);
+    setStageIdx(0);
     submittingRef.current = true;
 
     const controller = new AbortController();
@@ -111,7 +130,6 @@ export default function ProjectInputForm() {
         return;
       }
 
-      // Persist the original request only after confirming an active session token.
       submitProjectRequest({ projectTitle: title, rawRequest: requestText });
 
       const response = await analyzeProjectRequest({
@@ -206,7 +224,7 @@ export default function ProjectInputForm() {
 
           <p id="request-hint" className="form-hint">
             Your original text stays visible throughout the Analysis and Project Brief workflow
-            (stored in this browser session only until Phase 4 adds Supabase persistence).
+            (stored in this browser session until you save it into a Client Project).
           </p>
 
           {error && (
@@ -216,6 +234,26 @@ export default function ProjectInputForm() {
             </div>
           )}
         </div>
+
+        {submitting && (
+          <div className="ai-processing-panel" role="status" aria-live="polite">
+            <div className="ai-processing-panel__orb" aria-hidden="true">
+              <CpuIcon size={18} />
+            </div>
+            <div className="ai-processing-panel__body">
+              <strong>Live AI Analysis In Progress</strong>
+              <p>{AI_STAGES[stageIdx]}</p>
+              <div className="ai-processing-panel__steps" aria-hidden="true">
+                {AI_STAGES.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={idx <= stageIdx ? "is-active" : ""}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="input-actions">
           <div className="input-actions__left">

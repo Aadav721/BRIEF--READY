@@ -2,20 +2,32 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import EditorialWordmark from "@/components/common/EditorialWordmark";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import BrandLogo from "@/components/common/BrandLogo";
 import LiveIstClock from "@/components/landing/LiveIstClock";
+import { MagneticWrap, BR_EASE } from "@/components/motion/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { ArrowUpRightIcon, MenuIcon, XIcon } from "@/components/common/Icons";
 
-const PUBLIC_MENU_LINKS = [
-  { num: "01", href: "/#home", label: "Home" },
-  { num: "02", href: "/#how-it-works", label: "How It Works" },
-  { num: "03", href: "/#features", label: "Features" },
-  { num: "04", href: "/#about", label: "Transparency" },
+const PRIMARY_LINKS = [
+  { href: "/features", label: "Features" },
+  { href: "/#how-it-works", label: "How It Works" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+];
+
+const DRAWER_LINKS = [
+  { num: "01", href: "/", label: "Overview" },
+  { num: "02", href: "/features", label: "Features" },
+  { num: "03", href: "/#how-it-works", label: "How It Works" },
+  { num: "04", href: "/about", label: "About & Trust" },
   { num: "05", href: "/#faq", label: "FAQ" },
-  { num: "06", href: "/#modules", label: "Modules" },
+  { num: "06", href: "/contact", label: "Contact" },
 ];
 
 export default function PublicNavbar() {
+  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { user, platformProfile, signOut } = useAuth();
@@ -30,11 +42,15 @@ export default function PublicNavbar() {
           : "/dashboard";
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 90);
+    const onScroll = () => setScrolled(window.scrollY > 36);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -57,152 +73,155 @@ export default function PublicNavbar() {
 
   return (
     <>
-      <header className={`ed-header ${scrolled ? "is-scrolled" : ""}`}>
-        <div className="ed-container ed-header__inner">
-          <div className="ed-header__left">
-            {scrolled ? (
-              <a
-                href="#home"
-                className="ed-header__top-arrow"
-                aria-label="Back to top"
-                title="Back to top"
-              >
-                ↑
-              </a>
-            ) : (
-              <EditorialWordmark href="/#home" />
-            )}
+      <header className={`br-nav ${scrolled ? "is-scrolled" : ""}`}>
+        <div className="br-container br-nav__inner">
+          <div className="br-nav__brand">
+            <BrandLogo href="/" size={30} />
           </div>
 
-          <div className="ed-header__right">
-            <nav className="ed-header__links" aria-label="Primary navigation">
-              <Link href="/#how-it-works" className="ed-header__link">
-                <span className="ed-header__link-num">01</span>How
-              </Link>
-              <Link href="/#features" className="ed-header__link">
-                <span className="ed-header__link-num">02</span>Features
-              </Link>
-              <Link href="/#about" className="ed-header__link">
-                <span className="ed-header__link-num">03</span>About
-              </Link>
-              {user ? (
-                <Link href={dashboardHref} className="ed-header__link">
-                  <span className="ed-header__link-num">04</span>Dashboard
+          <nav className="br-nav__links" aria-label="Primary navigation">
+            {PRIMARY_LINKS.map((item) => {
+              const isActive = item.href === pathname;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`br-nav__link ${isActive ? "is-active" : ""}`}
+                >
+                  {item.label}
                 </Link>
-              ) : (
-                <Link href="/login" className="ed-header__link">
-                  <span className="ed-header__link-num">04</span>Sign In
+              );
+            })}
+          </nav>
+
+          <div className="br-nav__actions">
+            {user ? (
+              <MagneticWrap>
+                <Link href={dashboardHref} className="br-pill br-pill--primary br-pill--sm">
+                  <span>Open Dashboard</span>
+                  <ArrowUpRightIcon size={15} />
                 </Link>
-              )}
-            </nav>
+              </MagneticWrap>
+            ) : (
+              <>
+                <Link href="/login" className="br-pill br-pill--ghost br-pill--sm br-nav__signin">
+                  Sign In
+                </Link>
+                <MagneticWrap>
+                  <Link href="/signup" className="br-pill br-pill--primary br-pill--sm br-nav__cta">
+                    <span>Get Started</span>
+                    <ArrowUpRightIcon size={15} />
+                  </Link>
+                </MagneticWrap>
+              </>
+            )}
 
             <button
               type="button"
-              className="ed-menu-trigger"
+              className="br-nav__menu-btn"
               onClick={() => setMenuOpen(true)}
-              aria-label="Open menu"
+              aria-label="Open navigation menu"
               aria-expanded={menuOpen}
-              aria-controls="ed-fullscreen-menu"
+              aria-controls="br-mobile-drawer"
             >
-              <span>Menu</span>
-              <span aria-hidden="true">↘</span>
+              <MenuIcon size={20} />
             </button>
           </div>
         </div>
       </header>
 
-      {menuOpen && (
-        <div
-          id="ed-fullscreen-menu"
-          className="ed-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Site navigation"
-        >
-          <div className="ed-container ed-overlay__top">
-            <EditorialWordmark href="/#home" inverted compact />
-            <button
-              type="button"
-              className="ed-overlay__close"
-              onClick={() => setMenuOpen(false)}
-              aria-label="Close menu"
-            >
-              <span>Close</span>
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
-
-          <nav className="ed-container ed-overlay__nav" aria-label="Full navigation">
-            {PUBLIC_MENU_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="ed-overlay__item"
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.div
+            id="br-mobile-drawer"
+            className="br-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Site navigation"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.28, ease: BR_EASE }}
+          >
+            <div className="br-container br-drawer__top">
+              <BrandLogo href="/" size={28} />
+              <button
+                type="button"
+                className="br-nav__menu-btn"
                 onClick={() => setMenuOpen(false)}
+                aria-label="Close navigation menu"
               >
-                <span className="ed-overlay__item-left">
-                  <span className="ed-overlay__num">{item.num}</span>
-                  <span className="ed-overlay__label">{item.label}</span>
-                </span>
-                <span className="ed-overlay__arrow" aria-hidden="true">↗</span>
-              </Link>
-            ))}
+                <XIcon size={20} />
+              </button>
+            </div>
 
-            {user ? (
-              <>
-                <Link
-                  href={dashboardHref}
-                  className="ed-overlay__item"
-                  onClick={() => setMenuOpen(false)}
+            <nav className="br-container br-drawer__nav" aria-label="Full site navigation">
+              {DRAWER_LINKS.map((item, idx) => (
+                <motion.div
+                  key={item.href}
+                  initial={{ opacity: 0, x: -16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: idx * 0.04, duration: 0.34, ease: BR_EASE }}
                 >
-                  <span className="ed-overlay__item-left">
-                    <span className="ed-overlay__num">07</span>
-                    <span className="ed-overlay__label">Open Dashboard</span>
-                  </span>
-                  <span className="ed-overlay__arrow" aria-hidden="true">↗</span>
-                </Link>
-                <button type="button" className="ed-overlay__item" onClick={handleSignOut}>
-                  <span className="ed-overlay__item-left">
-                    <span className="ed-overlay__num">08</span>
-                    <span className="ed-overlay__label">Sign Out</span>
-                  </span>
-                  <span className="ed-overlay__arrow" aria-hidden="true">→</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="ed-overlay__item"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <span className="ed-overlay__item-left">
-                    <span className="ed-overlay__num">07</span>
-                    <span className="ed-overlay__label">Sign In</span>
-                  </span>
-                  <span className="ed-overlay__arrow" aria-hidden="true">↗</span>
-                </Link>
-                <Link
-                  href="/signup"
-                  className="ed-overlay__item"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <span className="ed-overlay__item-left">
-                    <span className="ed-overlay__num">08</span>
-                    <span className="ed-overlay__label">Get Started</span>
-                  </span>
-                  <span className="ed-overlay__arrow" aria-hidden="true">↗</span>
-                </Link>
-              </>
-            )}
-          </nav>
+                  <Link
+                    href={item.href}
+                    className="br-drawer__item"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <span className="br-drawer__item-left">
+                      <span className="br-drawer__num">{item.num}</span>
+                      <span className="br-drawer__label">{item.label}</span>
+                    </span>
+                    <ArrowUpRightIcon size={20} className="br-drawer__arrow" />
+                  </Link>
+                </motion.div>
+              ))}
+            </nav>
 
-          <div className="ed-container ed-overlay__meta">
-            <LiveIstClock />
-            <span>CONFIRMED · UNCLEAR · MISSING — ZERO ASSUMPTIONS</span>
-          </div>
-        </div>
-      )}
+            <div className="br-container br-drawer__footer">
+              <div className="br-drawer__ctas">
+                {user ? (
+                  <>
+                    <Link
+                      href={dashboardHref}
+                      className="br-pill br-pill--primary"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <span>Open Dashboard</span>
+                      <ArrowUpRightIcon size={16} />
+                    </Link>
+                    <button type="button" className="br-pill br-pill--secondary" onClick={handleSignOut}>
+                      Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/signup"
+                      className="br-pill br-pill--primary"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <span>Start Your Project</span>
+                      <ArrowUpRightIcon size={16} />
+                    </Link>
+                    <Link
+                      href="/login"
+                      className="br-pill br-pill--secondary"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      Sign In
+                    </Link>
+                  </>
+                )}
+              </div>
+              <div className="br-drawer__meta">
+                <LiveIstClock />
+                <span>AI REQUIREMENT INTELLIGENCE</span>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

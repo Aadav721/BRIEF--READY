@@ -8,6 +8,7 @@ import BackendStatusCard from "@/components/dashboard/BackendStatusCard";
 import ProjectHealthCard from "@/components/collaboration/ProjectHealthCard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
+import { SkeletonLine } from "@/components/common/Skeleton";
 import { useAuth } from "@/components/providers/AuthProvider";
 import {
   getFreelancerOnboardingStatus,
@@ -22,10 +23,13 @@ import {
   FileTextIcon,
   SearchCheckIcon,
   ArrowRightIcon,
+  AwardIcon,
+  LayersIcon,
+  SparklesIcon,
 } from "@/components/common/Icons";
 
 function FreelancerDashboardContent() {
-  const { platformProfile, getAccessToken } = useAuth();
+  const { user, platformProfile, getAccessToken } = useAuth();
   const idStatus = platformProfile?.identity_verification_status ?? "UNVERIFIED";
 
   const [profile, setProfile] = useState(null);
@@ -109,8 +113,88 @@ function FreelancerDashboardContent() {
     }
   };
 
+  const greetingName =
+    profile?.display_name ||
+    platformProfile?.display_name ||
+    user?.user_metadata?.full_name ||
+    "there";
+
   return (
     <div className="analysis-stack">
+      {/* Personalized Welcome Banner */}
+      <section className="dash-hero dash-hero--freelancer" aria-label="Freelancer welcome overview">
+        <div className="dash-hero__glow" aria-hidden="true" />
+        <div className="dash-hero__copy">
+          <span className="dash-hero__eyebrow">
+            <span className="br-live-dot" aria-hidden="true" />
+            FREELANCER WORKSPACE · VERIFIED LANE
+          </span>
+          <h2 className="dash-hero__title">Welcome back, {greetingName}</h2>
+          <p className="dash-hero__subtitle">
+            Keep your profile and certificates sharp, monitor invitations, and review open
+            client project summaries safely.
+          </p>
+        </div>
+        <div className="dash-hero__actions">
+          <Link href="/freelancer/projects" className="btn btn--primary">
+            <LayersIcon size={15} />
+            <span>Active Projects</span>
+          </Link>
+          {profile && (
+            <button type="button" className="btn btn--secondary" onClick={toggleVisibility} disabled={toggling}>
+              {toggling ? "Updating…" : profile.is_public ? "Public · Hide Draft" : "Private · Publish"}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Dynamic Real-Data KPI Strip */}
+      <section className="kpi-grid" aria-label="Real-time freelancer statistics">
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Open Projects</span>
+            <span className="kpi-card__icon kpi-card__icon--blue"><SparklesIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : opportunities.length}
+          </div>
+          <span className="kpi-card__hint">Published client summaries</span>
+        </article>
+
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Assignments</span>
+            <span className="kpi-card__icon kpi-card__icon--violet"><LayersIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : selections.length}
+          </div>
+          <span className="kpi-card__hint">Invitations &amp; active selections</span>
+        </article>
+
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Certificates</span>
+            <span className="kpi-card__icon kpi-card__icon--cyan"><FileTextIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : certs.length}
+          </div>
+          <span className="kpi-card__hint">Stored privately via RLS</span>
+        </article>
+
+        <article className="kpi-card">
+          <div className="kpi-card__head">
+            <span className="kpi-card__label">Verified Certs</span>
+            <span className="kpi-card__icon kpi-card__icon--cyan"><AwardIcon size={17} /></span>
+          </div>
+          <div className="kpi-card__value">
+            {loading ? <SkeletonLine width="48px" height={30} /> : certCounts.verified}
+          </div>
+          <span className="kpi-card__hint">Confirmed issuer badges</span>
+        </article>
+      </section>
+
       <section className="card" aria-label="Freelancer registration progress">
         <div className="card-header">
           <div>
@@ -297,11 +381,20 @@ function FreelancerDashboardContent() {
           </Link>
         </div>
         {loading ? (
-          <p className="card-subtitle">Loading project opportunities…</p>
+          <div className="dash-skeleton-stack">
+            <SkeletonLine height={64} />
+            <SkeletonLine height={64} />
+          </div>
         ) : opportunities.length === 0 ? (
-          <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
-            No open client projects published yet. Real client listings will appear here automatically.
-          </p>
+          <div className="empty-state">
+            <div className="empty-state__icon">
+              <SearchCheckIcon size={24} />
+            </div>
+            <h3 className="empty-state__title">No open projects published yet</h3>
+            <p className="empty-state__desc">
+              Real client listings will appear here automatically as soon as they are published.
+            </p>
+          </div>
         ) : (
           <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>
             {opportunities.map((op) => (
