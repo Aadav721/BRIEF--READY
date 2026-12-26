@@ -1,83 +1,63 @@
-"use client";
-
-import {
-  Reveal,
-  SpotlightCard,
-  StaggerGroup,
-  StaggerItem,
-} from "@/components/motion/MotionPrimitives";
-
-const NODES = [
+const TRANSPARENCY_ROWS = [
   {
-    code: "NODE_01",
-    title: "Verbatim Excerpt Proof",
-    detail:
-      "Every CONFIRMED and UNCLEAR requirement must quote an exact substring of the submitted request—blocking hallucinated facts before they enter scope.",
+    key: "AI ENGINE",
+    value: "Google Gemini structured analysis with strict verbatim source-excerpt validation.",
+    muted: false,
   },
   {
-    code: "NODE_02",
-    title: "Locked Role Isolation",
-    detail:
-      "Supabase Auth with Client, Freelancer, and Admin permissions enforced across navigation, route guards, FastAPI endpoints, and PostgreSQL RLS.",
+    key: "AUTH & ROLES",
+    value: "Supabase Auth with separate Client & Freelancer accounts locked in PostgreSQL.",
+    muted: false,
   },
   {
-    code: "NODE_03",
-    title: "33 RLS-Protected Tables",
-    detail:
-      "Zero anonymous write policies. Every private project, message, attachment, and profile query respects strict row-level ownership.",
+    key: "DATA ISOLATION",
+    value: "33 public tables protected by Row Level Security, zero anonymous write policies, and JWT forwarding.",
+    muted: true,
   },
   {
-    code: "NODE_04",
-    title: "Private Signed Storage",
-    detail:
-      "Certificates, profile photos, reference documents, and chat attachments live in private buckets served via short-lived signed URLs.",
+    key: "PRIVATE STORAGE",
+    value: "Certificates, profile photos, project docs, and attachments live in private buckets with short-lived signed links.",
+    muted: true,
   },
   {
-    code: "NODE_05",
-    title: "Human-Led Verification",
-    detail:
-      "OCR and heuristic checks assist review but can never auto-mark a freelancer certificate VERIFIED or reject a credential without proof.",
+    key: "CERTIFICATES",
+    value: "Manual review active — OCR and heuristic AI signals never auto-mark a certificate VERIFIED.",
+    muted: true,
   },
   {
-    code: "NODE_06",
-    title: "Honest AI Approximations",
-    detail:
-      "Cost ranges, duration estimates, and health indicators are clearly labeled advisory planning guides—never guaranteed bids or silent approvals.",
+    key: "AI ESTIMATES",
+    value: "Cost, effort, and deliverable checks are planning approximations — never guaranteed prices or automated approvals.",
+    muted: true,
   },
 ];
 
 export default function AboutSection() {
   return (
-    <section id="why" className="br-section">
-      <div className="br-container">
-        <Reveal className="br-section-head">
-          <span className="br-eyebrow">
-            <span className="br-eyebrow__dot" aria-hidden="true" />
-            09 // WHY BRIEFREADY
-          </span>
-          <h2 className="br-h2">
-            Engineered for <span className="br-text-gradient">trust and transparency.</span>
-          </h2>
-          <p className="br-lead">
-            No black boxes, no invented deadlines, no fake star ratings. Every architectural choice
-            protects clarity between clients and freelancers.
-          </p>
-        </Reveal>
+    <section id="about" className="cx-section">
+      <div className="cx-watermark cx-watermark--left" aria-hidden="true">
+        TRUST
+      </div>
+      <div className="cx-container">
+        <div className="cx-eyebrow">
+          <span className="cx-eyebrow__dot" aria-hidden="true" />
+          <span className="cx-eyebrow__rule" aria-hidden="true" />
+          <span>05 // Transparency &amp; Verification</span>
+        </div>
 
-        <StaggerGroup className="br-grid-3 br-node-grid">
-          {NODES.map((node) => (
-            <StaggerItem key={node.code}>
-              <SpotlightCard tone="violet" className="br-node-card">
-                <div className="br-node-card__head">
-                  <span className="br-mono-tag br-c-accent">{node.code}</span>
-                  <span className="br-node-dot" aria-hidden="true" />
-                </div>
-                <h3 className="br-node-card__title">{node.title}</h3>
-                <p className="br-node-card__detail">{node.detail}</p>
-              </SpotlightCard>
-            </StaggerItem>
+        <h2 className="cx-section__title">
+          No black boxes. <span className="cx-gradient-amber">Zero fake metrics.</span>
+        </h2>
+
+        <div className="cx-kv-list">
+          {TRANSPARENCY_ROWS.map((row) => (
+            <div key={row.key} className="cx-kv-row">
+              <div className="cx-kv-row__key">{row.key}</div>
+              <div className={`cx-kv-row__val ${row.muted ? "cx-kv-row__val--muted" : ""}`}>
+                {row.value}
+              </div>
+            </div>
           ))}
-        </StaggerGroup>
+        </div>
       </div>
     </section>
   );

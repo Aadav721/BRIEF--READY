@@ -1,10 +1,18 @@
-import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
+import { Inter, JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./design-tokens.css";
 import "./globals.css";
 import "./editorial.css";
+import "./cosmic.css";
 import { WorkspaceProvider } from "@/components/providers/WorkspaceProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { MotionProvider } from "@/components/motion/MotionPrimitives";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["200", "300", "400", "500", "600", "700", "800", "900"],
+  variable: "--font-cx-sans",
+  display: "swap",
+});
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -79,7 +87,7 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${inter.variable} ${spaceGrotesk.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
       <body>
         <MotionProvider>

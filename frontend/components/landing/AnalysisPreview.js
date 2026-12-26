@@ -5,23 +5,23 @@ import {
 
 export default function AnalysisPreview() {
   return (
-    <aside className="ed-dossier" aria-label="Sample preview of BriefReady analysis interface">
-      <div className="ed-dossier__bar">
+    <aside className="cx-dossier" aria-label="Sample preview of BriefReady analysis interface">
+      <div className="cx-dossier__bar">
         <span>{SAMPLE_PREVIEW_SOURCE_LABEL}</span>
-        <span className="ed-dossier__stamp">SAMPLE DOSSIER</span>
+        <span className="cx-pill cx-pill--amber">Sample Dossier</span>
       </div>
 
-      <div className="ed-dossier__body">
-        <div className="ed-dossier__quote">
-          <span className="ed-dossier__quote-label">[ INPUT ] // Raw Client Message</span>
+      <div className="cx-dossier__body">
+        <div className="cx-dossier__quote">
+          <span className="cx-dossier__quote-label">[ INPUT ] // Raw Client Message</span>
           <p>&ldquo;{EXAMPLE_REQUEST_TEXT}&rdquo;</p>
         </div>
 
-        <div className="ed-dossier__buckets">
-          <div className="ed-dossier__bucket ed-dossier__bucket--confirmed">
-            <div className="ed-dossier__bucket-head">
+        <div className="cx-dossier__buckets">
+          <div className="cx-dossier__bucket cx-dossier__bucket--confirmed">
+            <div className="cx-dossier__bucket-head">
               <span>01 · Confirmed (Quoted)</span>
-              <span className="ed-dossier__count">3</span>
+              <span className="cx-dossier__count">3</span>
             </div>
             <ul>
               <li>Website deliverable</li>
@@ -30,10 +30,10 @@ export default function AnalysisPreview() {
             </ul>
           </div>
 
-          <div className="ed-dossier__bucket ed-dossier__bucket--unclear">
-            <div className="ed-dossier__bucket-head">
+          <div className="cx-dossier__bucket cx-dossier__bucket--unclear">
+            <div className="cx-dossier__bucket-head">
               <span>02 · Unclear (Needs Scope)</span>
-              <span className="ed-dossier__count">3</span>
+              <span className="cx-dossier__count">3</span>
             </div>
             <ul>
               <li>&ldquo;Modern&rdquo; design direction</li>
@@ -42,10 +42,10 @@ export default function AnalysisPreview() {
             </ul>
           </div>
 
-          <div className="ed-dossier__bucket ed-dossier__bucket--missing">
-            <div className="ed-dossier__bucket-head">
+          <div className="cx-dossier__bucket cx-dossier__bucket--missing">
+            <div className="cx-dossier__bucket-head">
               <span>03 · Missing (To Be Confirmed)</span>
-              <span className="ed-dossier__count">3</span>
+              <span className="cx-dossier__count">3</span>
             </div>
             <ul>
               <li>Expected delivery deadline</li>

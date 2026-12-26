@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
+import CosmicScene3D from "@/components/visual/CosmicScene3D";
 
 export default function AuthCard({ title, description, eyebrow = "[ ACCESS ] // BRIEFREADY", children, footer }) {
   return (
     <main className="auth-page">
+      <CosmicScene3D variant="auth" />
       <div className="auth-shell">
         <div className="auth-brand">
           <EditorialWordmark href="/" />

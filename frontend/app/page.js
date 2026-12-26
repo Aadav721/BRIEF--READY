@@ -1,62 +1,19 @@
 import Link from "next/link";
 import PublicNavbar from "@/components/layout/PublicNavbar";
 import Footer from "@/components/layout/Footer";
-import CosmicBackdrop from "@/components/motion/CosmicBackdrop";
-import {
-  MagneticWrap,
-  Reveal,
-  ScrollProgressBar,
-  SpotlightCard,
-  StaggerGroup,
-  StaggerItem,
-  WordReveal,
-} from "@/components/motion/MotionPrimitives";
-import HeroPrism from "@/components/landing/HeroPrism";
-import HeroSignInBar from "@/components/landing/HeroSignInBar";
-import SectionRail from "@/components/landing/SectionRail";
-import SolutionShowcase from "@/components/landing/SolutionShowcase";
-import IntelligenceExplorer from "@/components/landing/IntelligenceExplorer";
-import HowItWorksSection from "@/components/landing/HowItWorksSection";
-import ProductShowcase from "@/components/landing/ProductShowcase";
+import CosmicScene3D from "@/components/visual/CosmicScene3D";
+import VectorReticle from "@/components/visual/VectorReticle";
+import AnalysisPreview from "@/components/landing/AnalysisPreview";
 import FeaturesSection from "@/components/landing/FeaturesSection";
+import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import AboutSection from "@/components/landing/AboutSection";
-import FaqAccordion from "@/components/landing/FaqAccordion";
-import {
-  AlertTriangleIcon,
-  ArrowRightIcon,
-  ArrowUpRightIcon,
-  ClockIcon,
-  HelpCircleIcon,
-} from "@/components/common/Icons";
+import HeroSignInBar from "@/components/landing/HeroSignInBar";
 
-export const metadata = {
-  title: "BriefReady — Turn Unclear Requirements Into Brilliant Projects",
-  description:
-    "BriefReady AI transforms messy client messages into structured project briefs, verified CONFIRMED/UNCLEAR/MISSING requirements, realistic cost planning ranges, and transparent freelancer collaboration.",
-  alternates: {
-    canonical: "/",
-  },
-};
-
-const PROBLEM_CARDS = [
-  {
-    icon: AlertTriangleIcon,
-    code: "RISK_01",
-    title: "Subjective Scope",
-    desc: "“Make it modern and clean” means one thing to a founder and something completely different to a developer.",
-  },
-  {
-    icon: ClockIcon,
-    code: "RISK_02",
-    title: "Unspoken Deadlines",
-    desc: "“Need it quickly” hides launch dates, milestone gates, and approval windows until it is already too late.",
-  },
-  {
-    icon: HelpCircleIcon,
-    code: "RISK_03",
-    title: "Silent Gaps",
-    desc: "Missing payment providers, content owners, and acceptance criteria quietly trigger rework and missed handoffs.",
-  },
+const BELIEFS = [
+  { num: "01", text: "Assumptions are never confirmed requirements." },
+  { num: "02", text: "Every quote must trace to the client's exact words." },
+  { num: "03", text: "Unknown deadlines stay To Be Confirmed." },
+  { num: "04", text: "Clients and freelancers operate in strict separate lanes." },
 ];
 
 const FAQ_ITEMS = [
@@ -76,238 +33,280 @@ const FAQ_ITEMS = [
     q: "How are private messages and project attachments protected?",
     a: "Files live in private Supabase Storage buckets with party-only RLS policies and short-lived signed download links. Only the assigned client and freelancer on a project selection can access its thread.",
   },
+];
+
+const MODULE_PORTALS = [
   {
-    q: "Are AI cost and duration estimates guaranteed quotes?",
-    a: "No. Estimates are advisory planning ranges in INR or USD derived from project scope, skills, and deliverables so teams can align early. Clients can edit or ignore every suggested value.",
+    href: "/login/client",
+    code: "MOD 01",
+    role: "CLIENT PORTAL",
+    line1: "BRIEF",
+    line2: "STUDIO",
+    meta: "GEMINI AI · EXCERPTS",
+  },
+  {
+    href: "/login/client",
+    code: "MOD 02",
+    role: "CLIENT PORTAL",
+    line1: "COST",
+    line2: "ESTIMATOR",
+    meta: "PLANNING RANGES",
+  },
+  {
+    href: "/login/freelancer",
+    code: "MOD 03",
+    role: "FREELANCER",
+    line1: "SMART",
+    line2: "MATCHES",
+    meta: "SKILL SCORING",
+  },
+  {
+    href: "/login/freelancer",
+    code: "MOD 04",
+    role: "FREELANCER",
+    line1: "PROJECT",
+    line2: "ASSISTANT",
+    meta: "READ-ONLY Q&A",
+  },
+  {
+    href: "/login/freelancer",
+    code: "MOD 05",
+    role: "FREELANCER",
+    line1: "TASK",
+    line2: "PLANNER",
+    meta: "AI BREAKDOWN",
+  },
+  {
+    href: "/login",
+    code: "MOD 06",
+    role: "BOTH ROLES",
+    line1: "LIVE",
+    line2: "COLLAB",
+    meta: "CHAT · FILES · REVIEWS",
   },
 ];
 
-const JSON_LD = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      "@id": "https://briefready-lime.vercel.app/#organization",
-      name: "BriefReady",
-      url: "https://briefready-lime.vercel.app",
-      email: "aadav21@gmail.com",
-      description:
-        "AI-powered project requirement analysis, project brief generation, cost planning, and client-freelancer collaboration platform.",
-    },
-    {
-      "@type": "WebSite",
-      "@id": "https://briefready-lime.vercel.app/#website",
-      url: "https://briefready-lime.vercel.app",
-      name: "BriefReady",
-      publisher: { "@id": "https://briefready-lime.vercel.app/#organization" },
-    },
-    {
-      "@type": "SoftwareApplication",
-      name: "BriefReady",
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Web",
-      url: "https://briefready-lime.vercel.app",
-      description:
-        "Transform unclear client conversations into structured project briefs with verified CONFIRMED, UNCLEAR, and MISSING requirement tracking, cost planning ranges, and role-isolated collaboration.",
-      featureList: [
-        "AI project requirement analysis",
-        "Verbatim source-excerpt verification",
-        "Structured project brief generator",
-        "Advisory project cost estimation",
-        "Freelancer discovery and comparison",
-        "Milestones, execution tasks, realtime chat, and project health monitoring",
-      ],
-    },
-    {
-      "@type": "FAQPage",
-      mainEntity: FAQ_ITEMS.map((item) => ({
-        "@type": "Question",
-        name: item.q,
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: item.a,
-        },
-      })),
-    },
-  ],
-};
-
 export default function HomePage() {
   return (
-    <div className="br-landing">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
-      />
-
-      <CosmicBackdrop intensity="full" />
-      <ScrollProgressBar />
+    <div className="cx-page">
+      <CosmicScene3D variant="hero" />
+      <VectorReticle />
       <PublicNavbar />
-      <SectionRail />
 
-      <main className="br-main">
-        {/* 01. CINEMATIC HERO */}
-        <section id="home" className="br-hero">
-          <div className="br-container br-hero__grid">
-            <div className="br-hero__content">
-              <div className="br-hero__eyebrow-row">
-                <span className="br-eyebrow br-eyebrow--pill">
-                  <span className="br-live-dot" aria-hidden="true" />
-                  AI REQUIREMENT INTELLIGENCE
-                </span>
-                <HeroSignInBar />
+      <main className="cx-main">
+        {/* Hero */}
+        <section id="home" className="cx-hero">
+          <div className="cx-container cx-hero__content">
+            <div>
+              <div className="cx-eyebrow">
+                <span className="cx-eyebrow__dot" aria-hidden="true" />
+                <span>Clarity Before Code // AI Requirement Platform</span>
               </div>
 
-              <WordReveal
-                as="h1"
-                className="br-hero__title"
-                text="Turn Unclear Requirements Into Brilliant Projects."
-                accentWords={["Unclear", "Brilliant", "Projects."]}
-              />
+              <HeroSignInBar />
 
-              <p className="br-hero__lead">
-                BriefReady AI transforms conversations into structured project briefs, actionable
-                requirements, realistic estimates, and meaningful freelancer connections.
+              <h1 className="cx-hero__title">
+                <span className="cx-hero__title-light">Turn unclear requests</span>
+                <span className="cx-hero__title-bold">into clear briefs.</span>
+              </h1>
+
+              <p className="cx-hero__subtitle">
+                Stop guessing what clients mean. BriefReady converts vague emails and chat threads
+                into structured, editable project briefs—backing every confirmed fact with verbatim
+                client excerpts while surfacing unclear phrases and honest gaps.
               </p>
 
-              <div className="br-hero__ctas">
-                <MagneticWrap>
-                  <Link href="/signup" className="br-pill br-pill--primary br-pill--lg">
-                    <span>Start Your Project</span>
-                    <ArrowUpRightIcon size={17} />
-                  </Link>
-                </MagneticWrap>
-                <Link href="/#how-it-works" className="br-pill br-pill--secondary br-pill--lg">
-                  <span>Explore How It Works</span>
-                  <ArrowRightIcon size={16} />
+              <div className="cx-hero__actions">
+                <Link href="/create" className="cx-btn cx-btn--primary">
+                  <span>Create First Brief</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+                <Link href="/#how-it-works" className="cx-btn cx-btn--ghost-light">
+                  <span>Explore Pipeline</span>
+                  <span aria-hidden="true">↓</span>
                 </Link>
               </div>
 
-              <div className="br-hero__metrics" aria-label="Core platform architecture">
-                <span><strong>03</strong> Clarity Lanes</span>
+              <div className="cx-hero__metrics" aria-label="Platform pillars">
+                <span><strong>03</strong> Classifications</span>
                 <span><strong>02</strong> Isolated Portals</span>
                 <span><strong>33</strong> RLS Tables</span>
                 <span><strong>00</strong> Guessed Facts</span>
               </div>
             </div>
 
-            <div className="br-hero__visual">
-              <HeroPrism />
-            </div>
+            <AnalysisPreview />
+          </div>
+
+          <div className="cx-container cx-hero__bottom">
+            <span>2026 · GEMINI AI &amp; SUPABASE RLS</span>
+            <a href="#why" className="cx-scroll-cue">
+              Scroll to explore ↓
+            </a>
           </div>
         </section>
 
-        {/* 02. THE PROBLEM */}
-        <section id="problem" className="br-section br-section--band">
-          <div className="br-watermark" aria-hidden="true">AMBIGUITY</div>
+        {/* Section 01 — The Origin / Why It Exists */}
+        <section id="why" className="cx-section">
+          <div className="cx-watermark cx-watermark--right" aria-hidden="true">
+            ORIGIN
+          </div>
+          <div className="cx-container">
+            <div className="cx-eyebrow">
+              <span className="cx-eyebrow__dot" aria-hidden="true" />
+              <span className="cx-eyebrow__rule" aria-hidden="true" />
+              <span>01 // Why It Exists</span>
+            </div>
 
-          <div className="br-container br-section__inner">
-            <div className="br-split-head">
-              <Reveal>
-                <span className="br-eyebrow">
-                  <span className="br-eyebrow__dot" aria-hidden="true" />
-                  02 // THE PROBLEM
-                </span>
-                <h2 className="br-h2">
-                  Most missed deadlines start with <span className="br-text-gradient">one vague sentence.</span>
-                </h2>
-              </Reveal>
-              <Reveal delay={0.08} className="br-split-head__right">
-                <p className="br-lead">
-                  Scope creep, awkward revisions, and broken handoffs rarely begin with bad code.
-                  They begin when teams build on assumptions instead of confirmed facts.
+            <div className="cx-why-grid">
+              <h2 className="cx-section__title">
+                Most requests are things you <span className="cx-gradient-amber">guess.</span> Very
+                few are things you know.
+              </h2>
+
+              <div className="cx-prose">
+                <p>
+                  Missed deadlines, unpaid revisions, and awkward handoffs rarely start with bad
+                  engineering. They start with one vague sentence that meant one thing to a client
+                  and another to a developer.
                 </p>
-              </Reveal>
+                <p>
+                  BriefReady inserts a disciplined review step between the first message and the
+                  first commit—so clients approve real scope, freelancers plan real deliverables,
+                  and nobody invents a deadline that was never agreed upon.
+                </p>
+              </div>
             </div>
-
-            <StaggerGroup className="br-grid-3">
-              {PROBLEM_CARDS.map((card) => {
-                const Icon = card.icon;
-                return (
-                  <StaggerItem key={card.code}>
-                    <SpotlightCard tone="violet" className="br-problem-card">
-                      <div className="br-feature-card__top">
-                        <span className="br-icon-tile br-icon-tile--rose">
-                          <Icon size={20} />
-                        </span>
-                        <span className="br-mono-tag">{card.code}</span>
-                      </div>
-                      <h3 className="br-feature-card__title">{card.title}</h3>
-                      <p className="br-feature-card__desc">{card.desc}</p>
-                    </SpotlightCard>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerGroup>
           </div>
         </section>
 
-        {/* 03. THE BRIEFREADY SOLUTION */}
-        <SolutionShowcase />
+        {/* Section 02 — Core Rules */}
+        <section id="principles" className="cx-section">
+          <div className="cx-watermark cx-watermark--left" aria-hidden="true">
+            PROOF
+          </div>
+          <div className="cx-container">
+            <div className="cx-eyebrow">
+              <span className="cx-eyebrow__dot" aria-hidden="true" />
+              <span className="cx-eyebrow__rule" aria-hidden="true" />
+              <span>02 // Core Principles</span>
+            </div>
 
-        {/* 04. AI REQUIREMENT INTELLIGENCE */}
-        <IntelligenceExplorer />
+            <h2 className="cx-section__title">
+              Four non-negotiable <span className="cx-gradient-amber">rules.</span>
+            </h2>
 
-        {/* 05. HOW IT WORKS (7-STAGE PIPELINE) */}
+            <ol className="cx-principles">
+              {BELIEFS.map((item) => (
+                <li key={item.num} className="cx-principle-row">
+                  <span className="cx-principle-row__num">{item.num}</span>
+                  <p className="cx-principle-row__text">{item.text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Section 03 — Interactive Pipeline */}
         <HowItWorksSection />
 
-        {/* 06. LIVE PRODUCT SHOWCASE */}
-        <ProductShowcase />
-
-        {/* 07. SMART FREELANCER DISCOVERY & 08. PROJECT MANAGEMENT */}
+        {/* Section 04 — Core Modules */}
         <FeaturesSection />
 
-        {/* 09. WHY BRIEFREADY */}
+        {/* Section 05 — Transparency & Verification */}
         <AboutSection />
 
-        {/* 10. FAQ */}
-        <section id="faq" className="br-section br-section--band">
-          <div className="br-container">
-            <Reveal className="br-section-head br-section-head--center">
-              <span className="br-eyebrow">
-                <span className="br-eyebrow__dot" aria-hidden="true" />
-                10 // FREQUENTLY ASKED
-              </span>
-              <h2 className="br-h2">
-                Honest answers before <span className="br-text-gradient">you commit.</span>
-              </h2>
-            </Reveal>
+        {/* Section 06 — Workspaces / Portals */}
+        <section id="modules" className="cx-section">
+          <div className="cx-watermark cx-watermark--right" aria-hidden="true">
+            PORTALS
+          </div>
+          <div className="cx-container">
+            <div className="cx-section__head-split">
+              <div>
+                <div className="cx-eyebrow">
+                  <span className="cx-eyebrow__dot" aria-hidden="true" />
+                  <span className="cx-eyebrow__rule" aria-hidden="true" />
+                  <span>06 // Isolated Workspaces</span>
+                </div>
+                <h2 className="cx-section__title" style={{ marginBottom: 0 }}>
+                  Enter your <span className="cx-gradient-amber">portal.</span>
+                </h2>
+              </div>
+              <Link href="/login" className="cx-text-link">
+                <span>View All Sign-In Options</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
 
-            <Reveal delay={0.08} className="br-faq-wrap">
-              <FaqAccordion items={FAQ_ITEMS} />
-            </Reveal>
+            <div className="cx-portals-grid">
+              {MODULE_PORTALS.map((card) => (
+                <Link key={card.code} href={card.href} className="cx-portal-card">
+                  <div className="cx-portal-card__top">
+                    <span>{card.code}</span>
+                    <span className="cx-pill">{card.role}</span>
+                  </div>
+                  <div className="cx-portal-card__title">
+                    <span>{card.line1}</span>
+                    <strong>{card.line2}</strong>
+                  </div>
+                  <div className="cx-portal-card__bottom">
+                    <span>{card.meta}</span>
+                    <span aria-hidden="true">↗</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* 11. FINAL CTA */}
-        <section id="cta" className="br-section br-cta-section">
-          <div className="br-container">
-            <Reveal className="br-cta-box">
-              <div className="br-cta-box__glow" aria-hidden="true" />
-              <span className="br-eyebrow br-eyebrow--pill">
-                <span className="br-live-dot" aria-hidden="true" />
-                11 // START WITH CLARITY
-              </span>
-              <h2 className="br-cta-box__title">
-                Your Next Great Project Starts With <span className="br-text-gradient">Clarity.</span>
-              </h2>
-              <p className="br-cta-box__lead">
-                Eliminate guesswork between client intent and freelancer execution — inside one
-                role-isolated AI workspace.
-              </p>
-              <div className="br-hero__ctas br-hero__ctas--center">
-                <MagneticWrap>
-                  <Link href="/signup" className="br-pill br-pill--primary br-pill--lg">
-                    <span>Create Free Account</span>
-                    <ArrowUpRightIcon size={17} />
-                  </Link>
-                </MagneticWrap>
-                <Link href="/login" className="br-pill br-pill--secondary br-pill--lg">
-                  <span>Sign In to Portal</span>
-                  <ArrowRightIcon size={16} />
-                </Link>
-              </div>
-            </Reveal>
+        {/* FAQ */}
+        <section id="faq" className="cx-section">
+          <div className="cx-container">
+            <div className="cx-eyebrow">
+              <span className="cx-eyebrow__dot" aria-hidden="true" />
+              <span className="cx-eyebrow__rule" aria-hidden="true" />
+              <span>07 // Honest Answers</span>
+            </div>
+
+            <h2 className="cx-section__title">Frequently asked.</h2>
+
+            <div className="cx-faq-grid">
+              {FAQ_ITEMS.map((item) => (
+                <article key={item.q} className="cx-faq-card">
+                  <h3 className="cx-faq-card__q">{item.q}</h3>
+                  <p className="cx-faq-card__a">{item.a}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Final Centered CTA */}
+        <section className="cx-cta-section">
+          <div className="cx-cta-orb" aria-hidden="true" />
+          <div className="cx-container cx-cta-inner">
+            <div className="cx-eyebrow">
+              <span className="cx-eyebrow__dot" aria-hidden="true" />
+              <span>Vector // Convergence</span>
+            </div>
+            <h2 className="cx-section__title">
+              Stop guessing. <span className="cx-gradient-amber">Ship with proof.</span>
+            </h2>
+            <p>
+              Launch your isolated Client or Freelancer workspace and turn your very next project
+              thread into an approved, quote-backed brief.
+            </p>
+            <div className="cx-hero__actions" style={{ justifyContent: "center" }}>
+              <Link href="/signup" className="cx-btn cx-btn--primary">
+                <span>Create Free Account</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+              <Link href="/login" className="cx-btn cx-btn--ghost-light">
+                <span>Sign In</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
           </div>
         </section>
       </main>

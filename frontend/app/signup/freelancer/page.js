@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
 import StatusBadge from "@/components/common/StatusBadge";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import CosmicScene3D from "@/components/visual/CosmicScene3D";
 import PasswordInput from "@/components/auth/PasswordInput";
 import PasswordStrengthMeter from "@/components/auth/PasswordStrengthMeter";
 import ConfirmationPendingPanel from "@/components/auth/ConfirmationPendingPanel";
@@ -492,6 +493,7 @@ function FreelancerSignupInner() {
 
   return (
     <main className="auth-page">
+      <CosmicScene3D variant="auth" />
       <div className="stepper-shell">
         <div className="auth-brand" style={{ marginBottom: "1rem" }}>
           <EditorialWordmark href="/" />

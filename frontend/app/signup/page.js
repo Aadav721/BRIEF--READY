@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import CosmicScene3D from "@/components/visual/CosmicScene3D";
 import { LayersIcon, ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
 
 export default function SignupSelectionPage() {
@@ -11,6 +12,7 @@ export default function SignupSelectionPage() {
 
   return (
     <main className="auth-page">
+      <CosmicScene3D variant="auth" />
       <div className="dual-auth-shell">
         <div className="auth-brand">
           <EditorialWordmark href="/" />

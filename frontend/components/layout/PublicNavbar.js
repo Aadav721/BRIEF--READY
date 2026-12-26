@@ -2,32 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
-import BrandLogo from "@/components/common/BrandLogo";
 import LiveIstClock from "@/components/landing/LiveIstClock";
-import { MagneticWrap, BR_EASE } from "@/components/motion/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { ArrowUpRightIcon, MenuIcon, XIcon } from "@/components/common/Icons";
 
-const PRIMARY_LINKS = [
-  { href: "/features", label: "Features" },
-  { href: "/#how-it-works", label: "How It Works" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
-];
-
-const DRAWER_LINKS = [
-  { num: "01", href: "/", label: "Overview" },
-  { num: "02", href: "/features", label: "Features" },
-  { num: "03", href: "/#how-it-works", label: "How It Works" },
-  { num: "04", href: "/about", label: "About & Trust" },
+const PUBLIC_MENU_LINKS = [
+  { num: "01", href: "/#home", label: "Home" },
+  { num: "02", href: "/#how-it-works", label: "Pipeline" },
+  { num: "03", href: "/#features", label: "Modules" },
+  { num: "04", href: "/#about", label: "Transparency" },
   { num: "05", href: "/#faq", label: "FAQ" },
-  { num: "06", href: "/contact", label: "Contact" },
+  { num: "06", href: "/#modules", label: "Portals" },
 ];
 
 export default function PublicNavbar() {
-  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { user, platformProfile, signOut } = useAuth();
@@ -42,15 +29,11 @@ export default function PublicNavbar() {
           : "/dashboard";
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
+    const onScroll = () => setScrolled(window.scrollY > 48);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -73,155 +56,142 @@ export default function PublicNavbar() {
 
   return (
     <>
-      <header className={`br-nav ${scrolled ? "is-scrolled" : ""}`}>
-        <div className="br-container br-nav__inner">
-          <div className="br-nav__brand">
-            <BrandLogo href="/" size={30} />
-          </div>
+      <header className={`cx-header ${scrolled ? "is-scrolled" : ""}`}>
+        <div className="cx-container cx-header__inner">
+          <Link href="/#home" className="cx-brand" aria-label="BriefReady Home">
+            <span className="cx-brand-dot" aria-hidden="true" />
+            <span>BriefReady</span>
+          </Link>
 
-          <nav className="br-nav__links" aria-label="Primary navigation">
-            {PRIMARY_LINKS.map((item) => {
-              const isActive = item.href === pathname;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`br-nav__link ${isActive ? "is-active" : ""}`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+          <nav className="cx-header__nav" aria-label="Primary navigation">
+            <Link href="/#how-it-works" className="cx-header__link">Pipeline</Link>
+            <Link href="/#features" className="cx-header__link">Modules</Link>
+            <Link href="/#about" className="cx-header__link">Trust</Link>
           </nav>
 
-          <div className="br-nav__actions">
+          <span className="cx-header__rule" aria-hidden="true" />
+
+          <div className="cx-header__right">
             {user ? (
-              <MagneticWrap>
-                <Link href={dashboardHref} className="br-pill br-pill--primary br-pill--sm">
-                  <span>Open Dashboard</span>
-                  <ArrowUpRightIcon size={15} />
-                </Link>
-              </MagneticWrap>
+              <Link href={dashboardHref} className="cx-header__signin">
+                Dashboard
+              </Link>
             ) : (
-              <>
-                <Link href="/login" className="br-pill br-pill--ghost br-pill--sm br-nav__signin">
-                  Sign In
-                </Link>
-                <MagneticWrap>
-                  <Link href="/signup" className="br-pill br-pill--primary br-pill--sm br-nav__cta">
-                    <span>Get Started</span>
-                    <ArrowUpRightIcon size={15} />
-                  </Link>
-                </MagneticWrap>
-              </>
+              <Link href="/login" className="cx-header__signin">
+                Sign In
+              </Link>
             )}
 
             <button
               type="button"
-              className="br-nav__menu-btn"
+              className="cx-menu-btn"
               onClick={() => setMenuOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label="Open menu"
               aria-expanded={menuOpen}
-              aria-controls="br-mobile-drawer"
+              aria-controls="cx-fullscreen-menu"
             >
-              <MenuIcon size={20} />
+              <span>Menu</span>
+              <span aria-hidden="true">↘</span>
             </button>
           </div>
         </div>
       </header>
 
-      <AnimatePresence>
-        {menuOpen && (
-          <motion.div
-            id="br-mobile-drawer"
-            className="br-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Site navigation"
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.28, ease: BR_EASE }}
-          >
-            <div className="br-container br-drawer__top">
-              <BrandLogo href="/" size={28} />
-              <button
-                type="button"
-                className="br-nav__menu-btn"
+      {menuOpen && (
+        <div
+          id="cx-fullscreen-menu"
+          className="cx-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Site navigation"
+        >
+          <div className="cx-container cx-drawer__top">
+            <Link href="/#home" className="cx-brand" onClick={() => setMenuOpen(false)}>
+              <span className="cx-brand-dot" aria-hidden="true" />
+              <span>BriefReady</span>
+            </Link>
+            <button
+              type="button"
+              className="cx-drawer__close"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close menu"
+            >
+              <span>Close</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+
+          <nav className="cx-container cx-drawer__nav" aria-label="Full navigation">
+            {PUBLIC_MENU_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="cx-drawer__item"
                 onClick={() => setMenuOpen(false)}
-                aria-label="Close navigation menu"
               >
-                <XIcon size={20} />
-              </button>
-            </div>
+                <span className="cx-drawer__item-left">
+                  <span className="cx-drawer__num">{item.num}</span>
+                  <span className="cx-drawer__label">{item.label}</span>
+                </span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            ))}
 
-            <nav className="br-container br-drawer__nav" aria-label="Full site navigation">
-              {DRAWER_LINKS.map((item, idx) => (
-                <motion.div
-                  key={item.href}
-                  initial={{ opacity: 0, x: -16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: idx * 0.04, duration: 0.34, ease: BR_EASE }}
+            {user ? (
+              <>
+                <Link
+                  href={dashboardHref}
+                  className="cx-drawer__item"
+                  onClick={() => setMenuOpen(false)}
                 >
-                  <Link
-                    href={item.href}
-                    className="br-drawer__item"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <span className="br-drawer__item-left">
-                      <span className="br-drawer__num">{item.num}</span>
-                      <span className="br-drawer__label">{item.label}</span>
-                    </span>
-                    <ArrowUpRightIcon size={20} className="br-drawer__arrow" />
-                  </Link>
-                </motion.div>
-              ))}
-            </nav>
+                  <span className="cx-drawer__item-left">
+                    <span className="cx-drawer__num">07</span>
+                    <span className="cx-drawer__label">Open Dashboard</span>
+                  </span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+                <button type="button" className="cx-drawer__item" onClick={handleSignOut}>
+                  <span className="cx-drawer__item-left">
+                    <span className="cx-drawer__num">08</span>
+                    <span className="cx-drawer__label">Sign Out</span>
+                  </span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="cx-drawer__item"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <span className="cx-drawer__item-left">
+                    <span className="cx-drawer__num">07</span>
+                    <span className="cx-drawer__label">Sign In</span>
+                  </span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+                <Link
+                  href="/signup"
+                  className="cx-drawer__item"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <span className="cx-drawer__item-left">
+                    <span className="cx-drawer__num">08</span>
+                    <span className="cx-drawer__label">Create Account</span>
+                  </span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              </>
+            )}
+          </nav>
 
-            <div className="br-container br-drawer__footer">
-              <div className="br-drawer__ctas">
-                {user ? (
-                  <>
-                    <Link
-                      href={dashboardHref}
-                      className="br-pill br-pill--primary"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <span>Open Dashboard</span>
-                      <ArrowUpRightIcon size={16} />
-                    </Link>
-                    <button type="button" className="br-pill br-pill--secondary" onClick={handleSignOut}>
-                      Sign Out
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Link
-                      href="/signup"
-                      className="br-pill br-pill--primary"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <span>Start Your Project</span>
-                      <ArrowUpRightIcon size={16} />
-                    </Link>
-                    <Link
-                      href="/login"
-                      className="br-pill br-pill--secondary"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      Sign In
-                    </Link>
-                  </>
-                )}
-              </div>
-              <div className="br-drawer__meta">
-                <LiveIstClock />
-                <span>AI REQUIREMENT INTELLIGENCE</span>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <div className="cx-container cx-drawer__meta">
+            <LiveIstClock />
+            <span>CONFIRMED · UNCLEAR · MISSING — ZERO ASSUMPTIONS</span>
+          </div>
+        </div>
+      )}
     </>
   );
 }

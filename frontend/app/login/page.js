@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import CosmicScene3D from "@/components/visual/CosmicScene3D";
 import { AUTH_QUERY_ERRORS } from "@/lib/authErrors";
 import { LayersIcon, ShieldCheckIcon, ArrowRightIcon } from "@/components/common/Icons";
 
@@ -22,6 +23,7 @@ function LoginSelectionContent() {
 
   return (
     <main className="auth-page">
+      <CosmicScene3D variant="auth" />
       <div className="dual-auth-shell">
         <div className="auth-brand">
           <EditorialWordmark href="/" />
