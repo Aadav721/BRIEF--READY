@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { Download, MessageSquare, Paperclip, Radio, Send } from "lucide-react";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -144,95 +146,168 @@ export default function MessagesHub() {
 
   return (
     <div className="analysis-stack">
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Project Conversations ({convos.length})</h2>
-            <p className="card-subtitle">Private 1-to-1 channels protected by PostgreSQL RLS &amp; private Storage.</p>
-          </div>
-          <StatusBadge label={realtimeLive ? "Realtime Live" : "Manual Sync Ready"} variant={realtimeLive ? "connected" : "neutral"} className="status-badge--compact" />
-        </div>
-
-        {loading ? (
-          <p className="card-subtitle">Loading conversations…</p>
-        ) : convos.length === 0 ? (
-          <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
-            No active project conversations yet. Conversations open automatically once a freelancer is shortlisted or invited to a project.
+      <div className="mode-banner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+        <div>
+          <strong style={{ fontFamily: "var(--ws-display)", fontSize: "1rem" }}>
+            Encrypted Project Channels ({convos.length})
+          </strong>
+          <p className="card-subtitle">
+            Private 1-to-1 threads protected by PostgreSQL RLS &amp; short-lived signed file URLs.
           </p>
-        ) : (
-          <div className="analysis-report-grid" style={{ marginTop: "1rem", alignItems: "start" }}>
-            <div className="analysis-stack">
-              {convos.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setActiveId(c.id)}
-                  className={`card ${activeId === c.id ? "is-selected-card" : ""}`}
-                  style={{ textAlign: "left", cursor: "pointer", padding: "0.85rem" }}
-                >
-                  <div className="req-section__title-row">
-                    <strong>{c.shared_project_title}</strong>
-                    {c.unread_count > 0 && <StatusBadge label={`${c.unread_count} unread`} variant="accent" className="status-badge--compact" />}
-                  </div>
-                  <p className="card-subtitle">{c.workflow_status}</p>
-                  {c.latest_message?.body && <p className="card-subtitle">{c.latest_message.body.slice(0, 60)}</p>}
-                </button>
-              ))}
-            </div>
-
-            <div className="report-panel analysis-stack" style={{ gridColumn: "span 2" }}>
-              <div className="card-header">
-                <div>
-                  <h3 className="card-title">{activeConvo?.shared_project_title || "Select a conversation"}</h3>
-                  <p className="card-subtitle">{activeConvo?.workflow_status || ""}</p>
-                </div>
-                {activeId && (
-                  <label className="btn btn--secondary btn--sm file-upload-btn">
-                    <span>{uploading ? "Uploading…" : "Share File (≤10 MB)"}</span>
-                    <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,.zip" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; handleUpload(f); }} />
-                  </label>
-                )}
-              </div>
-
-              <ul className="brief-item-list" style={{ maxHeight: "340px", overflowY: "auto" }}>
-                {messages.length === 0 ? (
-                  <li className="card-subtitle">No messages yet.</li>
-                ) : messages.map((m) => (
-                  <li key={m.id} className="brief-item-row">
-                    <div>
-                      <p><strong style={{ textTransform: "capitalize" }}>{m.sender_user_id === user?.id ? "You" : m.sender_role}:</strong> {m.body}</p>
-                      <p className="card-subtitle">
-                        {new Date(m.created_at).toLocaleString()} {m.read_at ? "· Read" : m.sender_user_id === user?.id ? "· Sent" : ""}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              {activeId && (
-                <form className="inline-add-form" onSubmit={handleSend}>
-                  <input className="text-input" placeholder="Type a message…" value={draft} maxLength={2000} onChange={(e) => setDraft(e.target.value)} disabled={sending} />
-                  <button type="submit" className="btn btn--primary btn--sm" disabled={sending || !draft.trim()}>{sending ? "Sending…" : "Send"}</button>
-                </form>
-              )}
-
-              {attachments.length > 0 && (
-                <div className="project-subblock">
-                  <strong>Shared Files ({attachments.length})</strong>
-                  <ul className="brief-item-list" style={{ marginTop: "0.4rem" }}>
-                    {attachments.map((att) => (
-                      <li key={att.id} className="brief-item-row">
-                        <span>{att.original_filename} · {Math.round(att.file_size_bytes / 1024)} KB · by {att.uploader_role}</span>
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleDownload(att.id)}>Download (60s link)</button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        </div>
+        <StatusBadge
+          label={realtimeLive ? "Realtime Live" : "Manual Sync Ready"}
+          variant={realtimeLive ? "connected" : "neutral"}
+          className="status-badge--compact"
+        />
       </div>
+
+      {loading ? (
+        <div className="card ws-skeleton-stack">
+          <span className="ws-shimmer" style={{ width: "100%", height: 52 }} />
+          <span className="ws-shimmer" style={{ width: "100%", height: 220 }} />
+        </div>
+      ) : convos.length === 0 ? (
+        <section className="card">
+          <div className="empty-state">
+            <div className="empty-state__icon">
+              <MessageSquare size={22} />
+            </div>
+            <h3 className="empty-state__title">No active conversations yet</h3>
+            <p className="empty-state__desc">
+              Conversations open automatically once a freelancer is shortlisted or invited to a project.
+            </p>
+          </div>
+        </section>
+      ) : (
+        <section className="wsc-chat-shell" aria-label="Full-height messaging workspace">
+          <aside className="wsc-chat-list" aria-label="Conversations list">
+            <div style={{ padding: "0.85rem 1rem", borderBottom: "1px solid var(--wsc-border-subtle)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <Radio size={14} style={{ color: realtimeLive ? "#00d6c9" : "#94a3b8" }} />
+              <span style={{ fontFamily: "var(--ws-mono)", fontSize: "0.68rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--wsc-text-muted)" }}>
+                Active Threads
+              </span>
+            </div>
+            {convos.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setActiveId(c.id)}
+                className={`wsc-chat-item ${activeId === c.id ? "is-active" : ""}`}
+              >
+                <div className="req-section__title-row" style={{ justifyContent: "space-between", width: "100%" }}>
+                  <strong style={{ fontSize: "0.9rem" }}>{c.shared_project_title}</strong>
+                  {c.unread_count > 0 && (
+                    <StatusBadge label={`${c.unread_count}`} variant="accent" className="status-badge--compact" />
+                  )}
+                </div>
+                <span style={{ fontFamily: "var(--ws-mono)", fontSize: "0.66rem", color: "var(--wsc-cyan-light)" }}>
+                  {c.workflow_status}
+                </span>
+                {c.latest_message?.body && (
+                  <span style={{ fontSize: "0.78rem", color: "var(--wsc-text-dim)" }}>
+                    {c.latest_message.body.slice(0, 62)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </aside>
+
+          <div className="wsc-chat-pane">
+            <header style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--wsc-border-subtle)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
+              <div>
+                <h3 className="card-title">{activeConvo?.shared_project_title || "Select a conversation"}</h3>
+                <p className="card-subtitle" style={{ fontFamily: "var(--ws-mono)", fontSize: "0.7rem" }}>
+                  {activeConvo?.workflow_status || ""}
+                </p>
+              </div>
+              {activeId && (
+                <label className="btn btn--secondary btn--sm file-upload-btn" style={{ cursor: "pointer" }}>
+                  <Paperclip size={14} />
+                  <span>{uploading ? "Uploading…" : "Share File (≤10 MB)"}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,.zip"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      handleUpload(f);
+                    }}
+                  />
+                </label>
+              )}
+            </header>
+
+            <div className="wsc-chat-messages">
+              {messages.length === 0 ? (
+                <p className="card-subtitle" style={{ margin: "auto", textAlign: "center" }}>
+                  No messages in this channel yet. Start the conversation below.
+                </p>
+              ) : (
+                messages.map((m) => {
+                  const isMine = m.sender_user_id === user?.id;
+                  return (
+                    <motion.div
+                      key={m.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22 }}
+                      className={`wsc-bubble ${isMine ? "wsc-bubble--mine" : ""}`}
+                    >
+                      <strong style={{ display: "block", fontSize: "0.72rem", fontFamily: "var(--ws-mono)", textTransform: "uppercase", letterSpacing: "0.06em", color: isMine ? "#6ef5eb" : "#a594ff", marginBottom: "0.2rem" }}>
+                        {isMine ? "You" : m.sender_role}
+                      </strong>
+                      <span>{m.body}</span>
+                      <span className="wsc-bubble__meta">
+                        {new Date(m.created_at).toLocaleString()} {m.read_at ? "· Read" : isMine ? "· Sent" : ""}
+                      </span>
+                    </motion.div>
+                  );
+                })
+              )}
+            </div>
+
+            {attachments.length > 0 && (
+              <div style={{ padding: "0.7rem 1.25rem", borderTop: "1px solid var(--wsc-border-subtle)", background: "rgba(7,12,26,0.45)" }}>
+                <span style={{ fontFamily: "var(--ws-mono)", fontSize: "0.66rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--wsc-text-dim)" }}>
+                  Shared Files ({attachments.length})
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.45rem" }}>
+                  {attachments.map((att) => (
+                    <button
+                      key={att.id}
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      onClick={() => handleDownload(att.id)}
+                    >
+                      <Download size={13} />
+                      <span>{att.original_filename} ({Math.round(att.file_size_bytes / 1024)} KB)</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeId && (
+              <form className="wsc-chat-composer inline-add-form" style={{ margin: 0 }} onSubmit={handleSend}>
+                <input
+                  className="text-input"
+                  placeholder="Write a message to your project partner…"
+                  value={draft}
+                  maxLength={2000}
+                  onChange={(e) => setDraft(e.target.value)}
+                  disabled={sending}
+                />
+                <button type="submit" className="btn btn--primary btn--sm" disabled={sending || !draft.trim()}>
+                  <Send size={14} />
+                  <span>{sending ? "Sending…" : "Send"}</span>
+                </button>
+              </form>
+            )}
+          </div>
+        </section>
+      )}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );

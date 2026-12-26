@@ -9,6 +9,7 @@ import Toast from "@/components/common/Toast";
 import ProjectMessageThread from "@/components/project/ProjectMessageThread";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { AnimatedCounter, OrbitalProgressRing } from "@/components/workspace/MotionPrimitives";
 import {
   approveClientProjectBrief,
   createClientProject,
@@ -287,6 +288,35 @@ function ClientProjectsContent() {
 
   return (
     <div className="analysis-stack">
+      <section className="wsc-hero wsc-hero--compact" aria-label="Project workspace overview">
+        <div>
+          <span className="wsc-eyebrow">
+            <span className="wsc-eyebrow__dot" aria-hidden="true" />
+            Project Command Pipeline
+          </span>
+          <h2 className="wsc-hero__title">
+            <AnimatedCounter value={projects.length} /> saved project{projects.length === 1 ? "" : "s"} ·{" "}
+            <em><AnimatedCounter value={selections.length} /> selection{selections.length === 1 ? "" : "s"}</em>
+          </h2>
+          <p className="wsc-hero__copy">
+            Import AI-verified briefs, attach private documents, shortlist freelancers, approve
+            deliverables, and communicate inside isolated party-only threads.
+          </p>
+        </div>
+        <OrbitalProgressRing
+          percent={
+            projects.length === 0
+              ? 0
+              : Math.round(
+                  (projects.filter((p) => p.status === "COMPLETED").length / projects.length) * 100
+                )
+          }
+          size={92}
+          stroke={7}
+          sublabel="COMPLETE"
+        />
+      </section>
+
       <section className="card">
         <div className="card-header">
           <div>

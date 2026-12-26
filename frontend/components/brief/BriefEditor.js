@@ -2,19 +2,23 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import {
+  FileText,
+  PlusCircle,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import DeliverablesChecklist from "@/components/brief/DeliverablesChecklist";
 import CopyButton from "@/components/common/CopyButton";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
+import {
+  FloatingGlassCube,
+  OrbitalProgressRing,
+} from "@/components/workspace/MotionPrimitives";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { formatBriefAsMarkdown, slugifyFilename, TBC } from "@/lib/briefFormatter";
-import {
-  FileTextIcon,
-  PlusCircleIcon,
-  RefreshIcon,
-  SparklesIcon,
-  TrashIcon,
-} from "@/components/common/Icons";
 
 function EditableListSection({
   id,
@@ -64,7 +68,7 @@ function EditableListSection({
           aria-label={`Add item to ${title}`}
         />
         <button type="submit" className="btn btn--secondary">
-          <PlusCircleIcon size={16} />
+          <PlusCircle size={16} />
           <span>Add</span>
         </button>
       </form>
@@ -99,7 +103,7 @@ function EditableListSection({
                   onClick={() => onRemove(item.id)}
                   aria-label={`Remove ${item.text}`}
                 >
-                  <TrashIcon size={15} />
+                  <Trash2 size={15} />
                 </button>
               </li>
             );
@@ -139,6 +143,21 @@ export default function BriefEditor() {
     window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  // Real brief completeness calculation (populated fields vs To Be Confirmed)
+  const completenessPct = useMemo(() => {
+    const checks = [
+      Boolean((projectTitle || "").trim()),
+      Boolean((briefDraft.overview || "").trim()),
+      Boolean((briefDraft.objectives || "").trim() && briefDraft.objectives !== TBC),
+      Boolean((briefDraft.deadline || "").trim() && briefDraft.deadline !== TBC),
+      (briefDraft.confirmedRequirements || []).length > 0,
+      (briefDraft.scope || []).length > 0,
+      (briefDraft.features || []).length > 0,
+      (briefDraft.deliverables || []).length > 0,
+    ];
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  }, [projectTitle, briefDraft]);
+
   const markdownBrief = useMemo(
     () =>
       formatBriefAsMarkdown({
@@ -171,6 +190,28 @@ export default function BriefEditor() {
 
   return (
     <div className="brief-stack">
+      <section className="wsc-hero wsc-hero--compact" aria-label="Brief studio header">
+        <div style={{ display: "flex", alignItems: "center", gap: "1.35rem", flexWrap: "wrap" }}>
+          <OrbitalProgressRing percent={completenessPct} size={88} stroke={7} sublabel="DEFINED" />
+          <div>
+            <span className="wsc-eyebrow">
+              <span className="wsc-eyebrow__dot" aria-hidden="true" />
+              Structured Brief Architect
+            </span>
+            <h2 className="wsc-hero__title" style={{ fontSize: "clamp(1.4rem, 2.5vw, 1.95rem)" }}>
+              Lock real scope. Leave gaps <em>explicit.</em>
+            </h2>
+            <p className="wsc-hero__copy">
+              Completeness tracks how many core brief sections are filled with real values instead
+              of &ldquo;{TBC}.&rdquo;
+            </p>
+          </div>
+        </div>
+        <div style={{ paddingRight: "1rem" }}>
+          <FloatingGlassCube size={54} />
+        </div>
+      </section>
+
       <section className="mode-banner" aria-label="Brief editor actions">
         <div className="mode-banner__info">
           <div className="mode-banner__title-row">
@@ -203,7 +244,7 @@ export default function BriefEditor() {
               showToast({ ok: true, message: "Loaded illustrative sample brief structure." });
             }}
           >
-            <SparklesIcon size={14} />
+            <Sparkles size={14} />
             <span>Load Sample Structure</span>
           </button>
           <button
@@ -211,11 +252,11 @@ export default function BriefEditor() {
             className="btn btn--secondary btn--sm"
             onClick={handleDownloadMarkdown}
           >
-            <FileTextIcon size={14} />
+            <FileText size={14} />
             <span>Export .md</span>
           </button>
           <Link href="/client/projects?importBrief=1" className="btn btn--secondary btn--sm">
-            <PlusCircleIcon size={14} />
+            <PlusCircle size={14} />
             <span>Save to Client Project</span>
           </Link>
           <button
@@ -230,7 +271,7 @@ export default function BriefEditor() {
               showToast({ ok: true, message: "Brief draft reset to To Be Confirmed defaults." });
             }}
           >
-            <RefreshIcon size={14} />
+            <RefreshCw size={14} />
             <span>Reset</span>
           </button>
           <CopyButton

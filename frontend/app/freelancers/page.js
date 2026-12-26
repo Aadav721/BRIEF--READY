@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import StatusBadge from "@/components/common/StatusBadge";
+import OrbitalSculpture3D from "@/components/workspace/OrbitalSculpture3D";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { discoverFreelancers } from "@/lib/api";
 
@@ -62,6 +63,23 @@ export default function FreelancersDiscoveryPage() {
         { label: "Freelancers" },
       ]}
     >
+      <section className="wsc-hero wsc-hero--compact wsc-hero--prism" aria-label="Talent radar overview">
+        <div>
+          <span className="wsc-eyebrow">
+            <span className="wsc-eyebrow__dot" aria-hidden="true" />
+            Verified Talent Radar · Live Directory
+          </span>
+          <h2 className="wsc-hero__title">
+            Discover <em>{freelancers.length}</em> published specialist{freelancers.length === 1 ? "" : "s"}
+          </h2>
+          <p className="wsc-hero__copy">
+            Filter strictly by real skills, availability, and separately audited identity &amp;
+            certificate status — compare up to 3 candidates side by side.
+          </p>
+        </div>
+        <OrbitalSculpture3D variant="radar" size={196} label="Talent Radar" />
+      </section>
+
       <section className="card">
         <div className="discovery-filter-grid">
           <input

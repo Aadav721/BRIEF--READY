@@ -2,28 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  HelpCircle,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import OrbitalSculpture3D from "@/components/workspace/OrbitalSculpture3D";
+import { MagneticWrap } from "@/components/workspace/MotionPrimitives";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { analyzeProjectRequest } from "@/lib/api";
 import { EXAMPLE_REQUEST_TEXT } from "@/lib/samplePreview";
-import {
-  AlertTriangleIcon,
-  ArrowRightIcon,
-  CheckCircleIcon,
-  CpuIcon,
-  HelpCircleIcon,
-  SparklesIcon,
-  TrashIcon,
-} from "@/components/common/Icons";
 
 const MIN_CHARS = 10;
 const MAX_CHARS = 20000;
-
-const AI_STAGES = [
-  "Authenticating request & sending to FastAPI analysis engine…",
-  "Extracting explicit, ambiguous, and missing requirements with Gemini…",
-  "Running verbatim source-excerpt validation before displaying results…",
-];
 
 export default function ProjectInputForm() {
   const router = useRouter();
@@ -41,10 +37,23 @@ export default function ProjectInputForm() {
   const [requestText, setRequestText] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [stageIdx, setStageIdx] = useState(0);
+  const [progressStage, setProgressStage] = useState(0);
 
   const submittingRef = useRef(false);
   const abortControllerRef = useRef(null);
+
+  useEffect(() => {
+    if (!submitting) {
+      setProgressStage(0);
+      return undefined;
+    }
+    const t1 = window.setTimeout(() => setProgressStage(1), 1800);
+    const t2 = window.setTimeout(() => setProgressStage(2), 4200);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [submitting]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -53,17 +62,6 @@ export default function ProjectInputForm() {
     // Sync only once when sessionStorage hydrates on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
-
-  useEffect(() => {
-    if (!submitting) {
-      setStageIdx(0);
-      return undefined;
-    }
-    const timer = window.setInterval(() => {
-      setStageIdx((prev) => Math.min(prev + 1, AI_STAGES.length - 1));
-    }, 2400);
-    return () => window.clearInterval(timer);
-  }, [submitting]);
 
   useEffect(() => {
     return () => {
@@ -93,10 +91,7 @@ export default function ProjectInputForm() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-
-    if (submittingRef.current) {
-      return;
-    }
+    if (submittingRef.current) return;
 
     if (trimmedLength === 0) {
       setError("Please paste or enter a client project request before continuing.");
@@ -117,7 +112,6 @@ export default function ProjectInputForm() {
 
     setError("");
     setSubmitting(true);
-    setStageIdx(0);
     submittingRef.current = true;
 
     const controller = new AbortController();
@@ -139,9 +133,7 @@ export default function ProjectInputForm() {
         signal: controller.signal,
       });
 
-      if (controller.signal.aborted) {
-        return;
-      }
+      if (controller.signal.aborted) return;
 
       if (response.status === 401) {
         router.replace("/login?next=%2Fcreate&error=session_expired");
@@ -176,171 +168,207 @@ export default function ProjectInputForm() {
   };
 
   return (
-    <div className="input-layout">
-      <form className="card input-card" onSubmit={handleSubmit} noValidate>
-        <div className="form-group">
-          <label htmlFor="project-title" className="form-label">
-            Project Title <span className="form-optional">(optional)</span>
-          </label>
-          <input
-            id="project-title"
-            type="text"
-            className="text-input"
-            maxLength={200}
-            placeholder="e.g., Customer Portal & Checkout Website"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            disabled={submitting}
-          />
+    <div className="analysis-stack">
+      <section className="wsc-hero wsc-hero--compact" aria-label="AI ingestion studio">
+        <div>
+          <span className="wsc-eyebrow">
+            <span className="wsc-eyebrow__dot" aria-hidden="true" />
+            Neural Requirement Intake
+          </span>
+          <h2 className="wsc-hero__title">
+            {submitting ? <em>Decomposing your request…</em> : <>Feed raw context. Extract <em>proof.</em></>}
+          </h2>
+          <p className="wsc-hero__copy">
+            Paste client emails, chat logs, or discovery notes below. BriefReady verifies every
+            CONFIRMED and UNCLEAR excerpt verbatim before displaying results.
+          </p>
         </div>
 
-        <div className="form-group">
-          <div className="form-label-row">
-            <label htmlFor="client-request" className="form-label">
-              Client Project Request <span className="form-required">*</span>
+        <OrbitalSculpture3D
+          variant="neural"
+          size={190}
+          processing={submitting}
+          activeStage={progressStage}
+          label={submitting ? `Stage ${progressStage + 1} / 3` : "Neural Ready"}
+        />
+      </section>
+
+      <div className="input-layout">
+        <form className="card input-card" onSubmit={handleSubmit} noValidate>
+          <div className="form-group">
+            <label htmlFor="project-title" className="form-label">
+              Project Title <span className="form-optional">(optional)</span>
             </label>
-            <span
-              className={`char-counter ${isOverLimit ? "is-error" : isNearLimit ? "is-warn" : ""}`}
-              aria-live="polite"
-            >
-              {charCount.toLocaleString()} / {MAX_CHARS.toLocaleString()}
-            </span>
-          </div>
-
-          <textarea
-            id="client-request"
-            className={`text-area ${error ? "has-error" : ""}`}
-            rows={10}
-            placeholder="Paste the email, chat message, or project notes you received from your client..."
-            value={requestText}
-            onChange={(e) => {
-              setRequestText(e.target.value);
-              if (error) setError("");
-            }}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? "request-error" : "request-hint"}
-            disabled={submitting}
-          />
-
-          <p id="request-hint" className="form-hint">
-            Your original text stays visible throughout the Analysis and Project Brief workflow
-            (stored in this browser session until you save it into a Client Project).
-          </p>
-
-          {error && (
-            <div id="request-error" className="form-error" role="alert">
-              <AlertTriangleIcon size={15} />
-              <span>{error}</span>
-            </div>
-          )}
-        </div>
-
-        {submitting && (
-          <div className="ai-processing-panel" role="status" aria-live="polite">
-            <div className="ai-processing-panel__orb" aria-hidden="true">
-              <CpuIcon size={18} />
-            </div>
-            <div className="ai-processing-panel__body">
-              <strong>Live AI Analysis In Progress</strong>
-              <p>{AI_STAGES[stageIdx]}</p>
-              <div className="ai-processing-panel__steps" aria-hidden="true">
-                {AI_STAGES.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={idx <= stageIdx ? "is-active" : ""}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="input-actions">
-          <div className="input-actions__left">
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={handleLoadExample}
+            <input
+              id="project-title"
+              type="text"
+              className="text-input"
+              maxLength={200}
+              placeholder="e.g., Customer Portal & Checkout Website"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               disabled={submitting}
-            >
-              <SparklesIcon size={15} />
-              <span>Example request</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              onClick={handleClear}
-              disabled={submitting || (!title && !requestText)}
-            >
-              <TrashIcon size={15} />
-              <span>Clear</span>
-            </button>
+            />
           </div>
 
-          <button type="submit" className="btn btn--primary" disabled={submitting}>
-            {submitting ? (
-              <>
-                <span className="btn-spinner" aria-hidden="true" />
-                <span>Analysing with AI...</span>
-              </>
-            ) : (
-              <>
-                <span>Analyse Request</span>
-                <ArrowRightIcon size={16} />
-              </>
+          <div className="form-group">
+            <div className="form-label-row">
+              <label htmlFor="client-request" className="form-label">
+                Client Project Request <span className="form-required">*</span>
+              </label>
+              <span
+                className={`char-counter ${isOverLimit ? "is-error" : isNearLimit ? "is-warn" : ""}`}
+                aria-live="polite"
+                style={{ fontFamily: "var(--ws-mono)" }}
+              >
+                {charCount.toLocaleString()} / {MAX_CHARS.toLocaleString()}
+              </span>
+            </div>
+
+            <textarea
+              id="client-request"
+              className={`text-area ${error ? "has-error" : ""}`}
+              rows={10}
+              placeholder="Paste the email, chat message, or project notes you received from your client..."
+              value={requestText}
+              onChange={(e) => {
+                setRequestText(e.target.value);
+                if (error) setError("");
+              }}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "request-error" : "request-hint"}
+              disabled={submitting}
+            />
+
+            <p id="request-hint" className="form-hint">
+              Your original text remains visible throughout Analysis and the Project Brief Editor.
+            </p>
+
+            {error && (
+              <div id="request-error" className="form-error" role="alert">
+                <AlertTriangle size={15} />
+                <span>{error}</span>
+              </div>
             )}
-          </button>
-        </div>
+          </div>
 
-        <div className="notice-box notice-box--info">
-          <SparklesIcon size={16} />
-          <p>
-            <strong>AI Verification Guarantee:</strong> Requests are sent to the FastAPI
-            backend (<code>POST /api/v1/analysis</code>). Every <em>CONFIRMED</em> and{" "}
-            <em>UNCLEAR</em> quote is verified verbatim against your input before results are
-            shown. Always review the final brief before sharing with a client.
-          </p>
-        </div>
-      </form>
+          <AnimatePresence>
+            {submitting && (
+              <motion.div
+                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="wsc-ai-progress"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="wsc-ai-progress__steps">
+                  <strong style={{ fontFamily: "var(--ws-display)", color: "#6ef5eb" }}>
+                    {progressStage === 0
+                      ? "Stage 1/3 · Verifying session & submitting to FastAPI…"
+                      : progressStage === 1
+                        ? "Stage 2/3 · Classifying Confirmed, Unclear & Missing requirements…"
+                        : "Stage 3/3 · Validating verbatim source excerpts against your input…"}
+                  </strong>
+                  <div className="wsc-ai-progress__bar" aria-hidden="true">
+                    <div
+                      className="wsc-ai-progress__fill"
+                      style={{ width: progressStage === 0 ? "32%" : progressStage === 1 ? "68%" : "92%" }}
+                    />
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-      <aside className="input-side">
-        <div className="card">
-          <h2 className="card-title">How BriefReady Classifies Requests</h2>
-          <p className="card-subtitle">
-            Assumptions and guesses are never promoted into confirmed requirements.
-          </p>
+          <div className="input-actions">
+            <div className="input-actions__left">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={handleLoadExample}
+                disabled={submitting}
+              >
+                <Sparkles size={15} />
+                <span>Example request</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={handleClear}
+                disabled={submitting || (!title && !requestText)}
+              >
+                <Trash2 size={15} />
+                <span>Clear</span>
+              </button>
+            </div>
 
-          <ul className="legend-list">
-            <li className="legend-item">
-              <span className="legend-item__icon legend-item__icon--confirmed">
-                <CheckCircleIcon size={16} />
-              </span>
-              <div>
-                <strong>CONFIRMED</strong>
-                <p>Explicitly stated by the client with a verbatim source excerpt.</p>
-              </div>
-            </li>
-            <li className="legend-item">
-              <span className="legend-item__icon legend-item__icon--unclear">
-                <AlertTriangleIcon size={16} />
-              </span>
-              <div>
-                <strong>UNCLEAR</strong>
-                <p>Mentioned vaguely and requires further explanation before estimating.</p>
-              </div>
-            </li>
-            <li className="legend-item">
-              <span className="legend-item__icon legend-item__icon--missing">
-                <HelpCircleIcon size={16} />
-              </span>
-              <div>
-                <strong>MISSING</strong>
-                <p>Important scope details omitted completely from the request.</p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </aside>
+            <MagneticWrap>
+              <button type="submit" className="btn btn--primary" disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <span className="btn-spinner" aria-hidden="true" />
+                    <span>Analysing with AI...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Analyse Request</span>
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+            </MagneticWrap>
+          </div>
+
+          <div className="notice-box notice-box--info">
+            <Sparkles size={16} />
+            <p>
+              <strong>AI Verification Guarantee:</strong> Requests are sent to{" "}
+              <code>POST /api/v1/analysis</code>. Every <em>CONFIRMED</em> and <em>UNCLEAR</em>{" "}
+              quote is verified verbatim against your input before results are displayed.
+            </p>
+          </div>
+        </form>
+
+        <aside className="input-side">
+          <div className="card">
+            <h2 className="card-title">Classification Telemetry</h2>
+            <p className="card-subtitle">
+              Assumptions and guesses are never promoted into confirmed requirements.
+            </p>
+
+            <ul className="legend-list">
+              <li className="legend-item">
+                <span className="legend-item__icon legend-item__icon--confirmed">
+                  <CheckCircle2 size={16} />
+                </span>
+                <div>
+                  <strong style={{ color: "#6ef5eb" }}>CONFIRMED</strong>
+                  <p>Explicitly stated by the client with a verbatim source excerpt.</p>
+                </div>
+              </li>
+              <li className="legend-item">
+                <span className="legend-item__icon legend-item__icon--unclear">
+                  <AlertTriangle size={16} />
+                </span>
+                <div>
+                  <strong style={{ color: "#fcd34d" }}>UNCLEAR</strong>
+                  <p>Mentioned vaguely and requires further explanation before estimating.</p>
+                </div>
+              </li>
+              <li className="legend-item">
+                <span className="legend-item__icon legend-item__icon--missing">
+                  <HelpCircle size={16} />
+                </span>
+                <div>
+                  <strong style={{ color: "#fda4af" }}>MISSING</strong>
+                  <p>Important scope details omitted completely from the request.</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

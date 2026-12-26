@@ -5,6 +5,7 @@ import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
+import OrbitalSculpture3D from "@/components/workspace/OrbitalSculpture3D";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { listClientProjects } from "@/lib/api";
 import {
@@ -156,6 +157,23 @@ function ClientExecutionContent() {
 
   return (
     <div className="analysis-stack">
+      <section className="wsc-hero wsc-hero--compact" aria-label="Execution timeline overview">
+        <div>
+          <span className="wsc-eyebrow">
+            <span className="wsc-eyebrow__dot" aria-hidden="true" />
+            Execution Helix · Milestones &amp; Risk
+          </span>
+          <h2 className="wsc-hero__title">
+            Orchestrate <em>{activeTasks.length}</em> execution task{activeTasks.length === 1 ? "" : "s"}
+          </h2>
+          <p className="wsc-hero__copy">
+            Convert approved briefs into sequenced milestones, task dependencies, acceptance
+            criteria, and evidence-based risk recommendations.
+          </p>
+        </div>
+        <OrbitalSculpture3D variant="helix" size={190} label="Workflow Helix" />
+      </section>
+
       <section className="card">
         <div className="card-header">
           <div>

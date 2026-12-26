@@ -6,6 +6,8 @@ import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
+import OrbitalSculpture3D from "@/components/workspace/OrbitalSculpture3D";
+import { OrbitalProgressRing } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { listSelections } from "@/lib/api";
 import { analyzeProjectRisk, getMyExecutionTasks, updateExecutionTask } from "@/lib/round3Api";
@@ -75,6 +77,25 @@ function FreelancerExecutionContent() {
 
   return (
     <div className="analysis-stack">
+      <section className="wsc-hero wsc-hero--compact wsc-hero--prism" aria-label="Task execution overview">
+        <div style={{ display: "flex", alignItems: "center", gap: "1.25rem", flexWrap: "wrap" }}>
+          <OrbitalProgressRing percent={prog.percent_completed} size={86} stroke={7} sublabel="DONE" />
+          <div>
+            <span className="wsc-eyebrow">
+              <span className="wsc-eyebrow__dot" aria-hidden="true" />
+              Execution Helix · Assigned Work
+            </span>
+            <h2 className="wsc-hero__title">
+              <em>{prog.total}</em> active task{prog.total === 1 ? "" : "s"} in orbit
+            </h2>
+            <p className="wsc-hero__copy">
+              Track dependencies, deadlines, and blockers with transparent client-defined criteria.
+            </p>
+          </div>
+        </div>
+        <OrbitalSculpture3D variant="helix" size={184} label="Task Helix" />
+      </section>
+
       <section className="card">
         <div className="card-header">
           <div>

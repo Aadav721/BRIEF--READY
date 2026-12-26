@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import StatusBadge from "@/components/common/StatusBadge";
+import { OrbitalProgressRing } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getHealthOverview } from "@/lib/collabApi";
 
@@ -9,6 +10,12 @@ function healthVariant(status) {
   if (status === "ON_TRACK") return "confirmed";
   if (status === "AT_RISK") return "unclear";
   return "unavailable";
+}
+
+function healthTone(status) {
+  if (status === "ON_TRACK") return "cyan";
+  if (status === "AT_RISK") return "amber";
+  return "rose";
 }
 
 export default function ProjectHealthCard({ role }) {
@@ -43,7 +50,9 @@ export default function ProjectHealthCard({ role }) {
       </div>
 
       {loading ? (
-        <p className="card-subtitle">Analysing active projects…</p>
+        <div className="ws-skeleton-stack">
+          <span className="ws-shimmer" style={{ width: "100%", height: 68 }} />
+        </div>
       ) : items.length === 0 ? (
         <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
           No active projects to monitor yet. Health alerts appear automatically once projects and milestones exist.
@@ -54,28 +63,35 @@ export default function ProjectHealthCard({ role }) {
             const recs = role === "client" ? (p.client_actions || []) : (p.freelancer_actions || []);
             return (
               <article key={p.project_id} className="project-row-card">
-                <div className="card-header">
-                  <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "1.15rem", flexWrap: "wrap" }}>
+                  <OrbitalProgressRing
+                    percent={p.score ?? 0}
+                    size={72}
+                    stroke={6}
+                    label={`${p.score ?? 0}`}
+                    sublabel="SCORE"
+                    tone={healthTone(p.health_status)}
+                  />
+                  <div style={{ flex: 1, minWidth: 200 }}>
                     <div className="req-section__title-row">
                       <h3 className="card-title">{p.title}</h3>
                       <StatusBadge label={p.health_status} variant={healthVariant(p.health_status)} className="status-badge--compact" />
-                      <StatusBadge label={`Score: ${p.score}/100`} variant="neutral" className="status-badge--compact" />
                     </div>
                     <p className="card-subtitle">
                       Status: {p.status} · Progress: {p.progress_percent ?? 0}% · Updated {new Date(p.computed_at).toLocaleString()}
                     </p>
+                    <div className="progress-bar-track" style={{ marginTop: "0.5rem" }}>
+                      <div className="progress-bar-fill" style={{ width: `${p.progress_percent ?? 0}%` }} />
+                    </div>
                   </div>
                 </div>
-                <div className="progress-bar-track" style={{ marginTop: "0.4rem" }}>
-                  <div className="progress-bar-fill" style={{ width: `${p.progress_percent ?? 0}%` }} />
-                </div>
                 {Array.isArray(p.evidence) && p.evidence.length > 0 && (
-                  <ul className="plain-list" style={{ marginTop: "0.5rem" }}>
+                  <ul className="plain-list" style={{ marginTop: "0.65rem" }}>
                     {p.evidence.map((e, i) => <li key={i}>{e}</li>)}
                   </ul>
                 )}
                 {recs.length > 0 && (
-                  <p className="card-subtitle" style={{ marginTop: "0.4rem" }}>
+                  <p className="card-subtitle" style={{ marginTop: "0.45rem" }}>
                     <strong>Recommended next action ({role}):</strong> {recs[0]}
                   </p>
                 )}

@@ -169,6 +169,19 @@ function EstimatorContent() {
             <div className="report-panel"><h3>Estimated Duration</h3><p><strong>{latest.estimated_duration_days} day(s)</strong></p></div>
             <div className="report-panel"><h3>Estimated Effort</h3><p><strong>{latest.estimated_hours_min} – {latest.estimated_hours_max} hrs</strong></p></div>
           </div>
+          <div className="report-panel">
+            <span style={{ fontFamily: "var(--ws-mono)", fontSize: "0.68rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--wsc-cyan-light)" }}>
+              Advisory Cost Corridor
+            </span>
+            <div className="wsc-cost-meter" role="img" aria-label={`Estimated cost range from ${latest.estimated_min_cost} to ${latest.estimated_max_cost} ${latest.currency}`}>
+              <div className="wsc-cost-meter__band" />
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--ws-mono)", fontSize: "0.74rem", color: "var(--wsc-text-muted)" }}>
+              <span>Min: {latest.currency} {latest.estimated_min_cost}</span>
+              <span>Complexity: {latest.complexity}</span>
+              <span>Max: {latest.currency} {latest.estimated_max_cost}</span>
+            </div>
+          </div>
           <p className="project-row-card__desc">{latest.explanation}</p>
           {latest.assumptions?.length > 0 && (<div><strong>Important Assumptions</strong><ul className="plain-list">{latest.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul></div>)}
           {latest.missing_information?.length > 0 && (<div><strong>Missing Info Affecting Accuracy</strong><ul className="plain-list">{latest.missing_information.map((m, i) => <li key={i}>{m}</li>)}</ul></div>)}
