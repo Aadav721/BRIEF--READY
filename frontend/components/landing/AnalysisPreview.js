@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   EXAMPLE_REQUEST_TEXT,
   SAMPLE_PREVIEW_SOURCE_LABEL,
@@ -5,56 +6,67 @@ import {
 
 export default function AnalysisPreview() {
   return (
-    <aside className="cx-dossier" aria-label="Sample preview of BriefReady analysis interface">
-      <div className="cx-dossier__bar">
-        <span>{SAMPLE_PREVIEW_SOURCE_LABEL}</span>
-        <span className="cx-pill cx-pill--amber">Sample Dossier</span>
+    <article
+      className="cx-featured-card cx-spotlight"
+      aria-label="Sample preview of BriefReady analysis interface"
+    >
+      <div className="cx-featured-card__top">
+        <span className="cx-pill">Requirement Analysis</span>
+        <span className="cx-featured-card__stage">{SAMPLE_PREVIEW_SOURCE_LABEL}</span>
       </div>
 
-      <div className="cx-dossier__body">
-        <div className="cx-dossier__quote">
-          <span className="cx-dossier__quote-label">[ INPUT ] // Raw Client Message</span>
-          <p>&ldquo;{EXAMPLE_REQUEST_TEXT}&rdquo;</p>
+      <h3 className="cx-featured-card__title">
+        Raw Client Message → Quote-Backed Structured Brief
+      </h3>
+
+      <p className="cx-featured-card__quote">
+        &ldquo;{EXAMPLE_REQUEST_TEXT}&rdquo;
+      </p>
+
+      <div className="cx-featured-card__buckets">
+        <div className="cx-mini-bucket cx-mini-bucket--confirmed">
+          <div className="cx-mini-bucket__head">
+            <span>01 · Confirmed</span>
+            <span>3</span>
+          </div>
+          <ul>
+            <li>Website deliverable</li>
+            <li>User login capability</li>
+            <li>Payment capability</li>
+          </ul>
         </div>
 
-        <div className="cx-dossier__buckets">
-          <div className="cx-dossier__bucket cx-dossier__bucket--confirmed">
-            <div className="cx-dossier__bucket-head">
-              <span>01 · Confirmed (Quoted)</span>
-              <span className="cx-dossier__count">3</span>
-            </div>
-            <ul>
-              <li>Website deliverable</li>
-              <li>User login capability</li>
-              <li>Payment capability</li>
-            </ul>
+        <div className="cx-mini-bucket cx-mini-bucket--unclear">
+          <div className="cx-mini-bucket__head">
+            <span>02 · Unclear</span>
+            <span>3</span>
           </div>
+          <ul>
+            <li>&ldquo;Modern&rdquo; design direction</li>
+            <li>&ldquo;Quickly&rdquo; timeline target</li>
+            <li>Login &amp; payment scope</li>
+          </ul>
+        </div>
 
-          <div className="cx-dossier__bucket cx-dossier__bucket--unclear">
-            <div className="cx-dossier__bucket-head">
-              <span>02 · Unclear (Needs Scope)</span>
-              <span className="cx-dossier__count">3</span>
-            </div>
-            <ul>
-              <li>&ldquo;Modern&rdquo; design direction</li>
-              <li>&ldquo;Quickly&rdquo; timeline target</li>
-              <li>Login &amp; payment scope</li>
-            </ul>
+        <div className="cx-mini-bucket cx-mini-bucket--missing">
+          <div className="cx-mini-bucket__head">
+            <span>03 · Missing</span>
+            <span>3</span>
           </div>
-
-          <div className="cx-dossier__bucket cx-dossier__bucket--missing">
-            <div className="cx-dossier__bucket-head">
-              <span>03 · Missing (To Be Confirmed)</span>
-              <span className="cx-dossier__count">3</span>
-            </div>
-            <ul>
-              <li>Expected delivery deadline</li>
-              <li>Required page list</li>
-              <li>Provider &amp; ownership</li>
-            </ul>
-          </div>
+          <ul>
+            <li>Expected delivery deadline</li>
+            <li>Required page list</li>
+            <li>Provider &amp; ownership</li>
+          </ul>
         </div>
       </div>
-    </aside>
+
+      <div className="cx-featured-card__foot">
+        <Link href="/create" className="cx-text-link">
+          <span>Run Live Analysis With Your Request</span>
+          <span aria-hidden="true">↗</span>
+        </Link>
+      </div>
+    </article>
   );
 }

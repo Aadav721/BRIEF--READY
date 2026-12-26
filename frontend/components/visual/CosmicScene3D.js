@@ -3,139 +3,207 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
-const CORE_VERTEX = /* glsl */ `
-  varying vec3 vNormal;
-  varying vec3 vViewPosition;
-  varying vec2 vUv;
-
-  void main() {
-    vUv = uv;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    vNormal = normalize(normalMatrix * normal);
-    vViewPosition = -mvPosition.xyz;
-    gl_Position = projectionMatrix * mvPosition;
-  }
-`;
-
-const CORE_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform vec3 uCoreColor;
-  uniform vec3 uAmberRim;
-  uniform vec3 uIndigoRim;
-  varying vec3 vNormal;
-  varying vec3 vViewPosition;
-  varying vec2 vUv;
-
-  void main() {
-    vec3 normal = normalize(vNormal);
-    vec3 viewDir = normalize(vViewPosition);
-    float ndotv = clamp(dot(normal, viewDir), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, 2.35);
-    float rimTight = pow(1.0 - ndotv, 4.5);
-
-    // Subtle internal warm caustic shimmer
-    float wave = 0.5 + 0.5 * sin(vUv.x * 18.0 + uTime * 0.55) * cos(vUv.y * 14.0 - uTime * 0.4);
-    float swirl = 0.5 + 0.5 * sin((vUv.y * 10.0 - vUv.x * 6.0) + uTime * 0.35);
-
-    vec3 base = mix(uCoreColor, uAmberRim * 0.48, 0.22 * wave + 0.14 * swirl);
-    vec3 warmSide = mix(uAmberRim, uIndigoRim, smoothstep(-0.35, 0.85, normal.x) * 0.52);
-    vec3 color = base + warmSide * (fresnel * 1.15) + vec3(1.0, 0.96, 0.85) * (rimTight * 0.9);
-    float alpha = mix(0.92, 0.98, fresnel);
-
-    gl_FragColor = vec4(color, alpha);
-  }
-`;
-
-const HALO_FRAGMENT = /* glsl */ `
-  varying vec3 vNormal;
-  varying vec3 vViewPosition;
-  uniform vec3 uGlowColor;
-  uniform float uIntensity;
-
-  void main() {
-    vec3 normal = normalize(vNormal);
-    vec3 viewDir = normalize(vViewPosition);
-    float intensity = pow(0.66 - dot(normal, viewDir), 3.1);
-    float clamped = clamp(intensity * uIntensity, 0.0, 1.0);
-    gl_FragColor = vec4(uGlowColor, clamped);
-  }
-`;
-
-const STAR_VERTEX = /* glsl */ `
+const BOKEH_VERTEX = /* glsl */ `
+  attribute vec3 aPos0;
+  attribute vec3 aPos1;
+  attribute vec3 aPos2;
+  attribute vec3 aScatter;
   attribute float aSize;
   attribute vec3 aColor;
   attribute float aPhase;
+
   uniform float uTime;
   uniform float uPixelRatio;
+  uniform float uMorph01;
+  uniform float uMorph12;
+  uniform float uScatterAmt;
+  uniform float uBloom;
+
   varying vec3 vColor;
   varying float vAlpha;
 
   void main() {
+    // Smooth morph between 3 constellations with a transient scatter burst in between
+    vec3 target = mix(aPos0, aPos1, uMorph01);
+    target = mix(target, aPos2, uMorph12);
+    target = mix(target, aScatter, uScatterAmt);
+
+    // Hero bloom expands outward from center on load / replay
+    vec3 pos = mix(vec3(0.0, 0.0, 0.0), target, uBloom);
+
+    // Subtle organic breathing drift
+    pos.x += sin(uTime * 0.45 + aPhase) * 0.06;
+    pos.y += cos(uTime * 0.38 + aPhase * 1.3) * 0.06;
+
     vColor = aColor;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    float dist = max(-mvPosition.z, 1.0);
-    float twinkle = 0.72 + 0.28 * sin(uTime * 1.15 + aPhase);
-    vAlpha = twinkle * smoothstep(26.0, 5.0, dist);
-    gl_PointSize = clamp(aSize * uPixelRatio * (16.0 / dist), 1.4, 9.5);
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    float dist = max(-mvPosition.z, 1.2);
+    float twinkle = 0.72 + 0.28 * sin(uTime * 1.4 + aPhase * 2.1);
+    vAlpha = twinkle * smoothstep(30.0, 4.5, dist) * clamp(uBloom * 1.15, 0.0, 1.0);
+    gl_PointSize = clamp(aSize * uPixelRatio * (18.5 / dist), 1.6, 22.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
 
-const STAR_FRAGMENT = /* glsl */ `
+const BOKEH_FRAGMENT = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
 
   void main() {
-    // Crisp soft-square pixel fleck matching the cosmic telemetry aesthetic
-    vec2 p = abs(gl_PointCoord - 0.5) * 2.0;
-    float box = max(p.x, p.y);
-    float core = 1.0 - smoothstep(0.42, 0.98, box);
-    float halo = (1.0 - smoothstep(0.0, 1.0, length(p))) * 0.42;
+    vec2 uv = gl_PointCoord - 0.5;
+    float d = length(uv) * 2.0;
+    if (d > 1.0) discard;
+    // Soft glowing circular bokeh star speck matching the Astra aesthetic
+    float core = exp(-d * d * 7.2);
+    float halo = pow(max(1.0 - d, 0.0), 2.3) * 0.55;
     float alpha = clamp(core + halo, 0.0, 1.0) * vAlpha;
-    if (alpha < 0.02) discard;
-    gl_FragColor = vec4(vColor, alpha);
+    vec3 col = mix(vColor, vec3(1.0), core * 0.65);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
-function createFloatingCard(width, height, borderHex, fillHex) {
-  const group = new THREE.Group();
-  const planeGeo = new THREE.PlaneGeometry(width, height);
-  const planeMat = new THREE.MeshBasicMaterial({
-    color: fillHex,
-    transparent: true,
-    opacity: 0.22,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const mesh = new THREE.Mesh(planeGeo, planeMat);
-  group.add(mesh);
-
-  const edges = new THREE.EdgesGeometry(planeGeo);
-  const lineMat = new THREE.LineBasicMaterial({
-    color: borderHex,
-    transparent: true,
-    opacity: 0.72,
-  });
-  const border = new THREE.LineSegments(edges, lineMat);
-  group.add(border);
-
-  // Subtle mock text rules inside each floating dossier frame
-  const rulePositions = [];
-  for (let i = 0; i < 3; i += 1) {
-    const y = height * 0.22 - i * (height * 0.18);
-    const w = width * (i === 0 ? 0.52 : i === 1 ? 0.72 : 0.44);
-    rulePositions.push(-width * 0.36, y, 0.01, -width * 0.36 + w, y, 0.01);
+const CORE_GLOW_FRAGMENT = /* glsl */ `
+  varying vec2 vUv;
+  uniform float uBloom;
+  void main() {
+    float d = length(vUv - 0.5) * 2.0;
+    float core = exp(-d * d * 6.5) * 0.78;
+    float aura = exp(-d * d * 1.9) * 0.26;
+    float alpha = clamp((core + aura) * uBloom, 0.0, 1.0);
+    vec3 col = mix(vec3(0.45, 0.62, 0.85), vec3(1.0, 0.99, 0.97), core);
+    gl_FragColor = vec4(col, alpha);
   }
-  const ruleGeo = new THREE.BufferGeometry();
-  ruleGeo.setAttribute("position", new THREE.Float32BufferAttribute(rulePositions, 3));
-  const ruleMat = new THREE.LineBasicMaterial({
-    color: borderHex,
-    transparent: true,
-    opacity: 0.45,
-  });
-  group.add(new THREE.LineSegments(ruleGeo, ruleMat));
+`;
 
-  return group;
+const SPRITE_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Generates Constellation 0: 3D Cosmic Spiral Arms + Orbital Dust (BriefReady hero).
+ */
+function buildSpiralTargets(count) {
+  const out = new Float32Array(count * 3);
+  const arms = 4;
+  for (let i = 0; i < count; i += 1) {
+    if (i < count * 0.76) {
+      const arm = i % arms;
+      const t = Math.pow(Math.random(), 0.78);
+      const r = 0.28 + t * 4.95;
+      const spin = r * 1.08;
+      const baseAngle = (arm / arms) * Math.PI * 2 + spin;
+      const spread = (Math.random() - 0.5) * (0.28 + t * 0.42);
+      const angle = baseAngle + spread;
+      const z = (Math.random() - 0.5) * (0.65 + (1 - t) * 0.8);
+      out[i * 3] = Math.cos(angle) * r;
+      out[i * 3 + 1] = Math.sin(angle) * r * 0.96;
+      out[i * 3 + 2] = z;
+    } else {
+      // Deep ambient field stars around the spiral
+      out[i * 3] = (Math.random() - 0.5) * 26;
+      out[i * 3 + 1] = (Math.random() - 0.5) * 18;
+      out[i * 3 + 2] = (Math.random() - 0.5) * 18 - 4;
+    }
+  }
+  return out;
+}
+
+/**
+ * Generates Constellation 1: 3D Pointer / Precision Cursor Arrow Sculpture.
+ */
+function buildCursorTargets(count) {
+  const out = new Float32Array(count * 3);
+  // Classic clean cursor polygon in normalized coordinates
+  const verts = [
+    [-0.85, 2.35],
+    [-0.85, -1.65],
+    [0.08, -0.78],
+    [0.72, -2.28],
+    [1.32, -2.02],
+    [0.68, -0.52],
+    [1.92, -0.52],
+  ];
+  for (let i = 0; i < count; i += 1) {
+    if (i < count * 0.7) {
+      const seg = i % verts.length;
+      const a = verts[seg];
+      const b = verts[(seg + 1) % verts.length];
+      const t = Math.random();
+      const jitter = (Math.random() - 0.5) * 0.22;
+      const x = a[0] + (b[0] - a[0]) * t + jitter;
+      const y = a[1] + (b[1] - a[1]) * t + (Math.random() - 0.5) * 0.22;
+      const depth = (Math.random() - 0.5) * 0.65;
+      // Gently fill some interior points toward centroid
+      const fill = Math.random() < 0.34 ? 0.45 + Math.random() * 0.45 : 1.0;
+      out[i * 3] = x * fill + 0.12;
+      out[i * 3 + 1] = y * fill + 0.2;
+      out[i * 3 + 2] = depth;
+    } else {
+      out[i * 3] = (Math.random() - 0.5) * 26;
+      out[i * 3 + 1] = (Math.random() - 0.5) * 18;
+      out[i * 3 + 2] = (Math.random() - 0.5) * 16 - 4;
+    }
+  }
+  return out;
+}
+
+/**
+ * Generates Constellation 2: 3D Geometric Diamond-Prism Shield (verified brief emblem).
+ */
+function buildPrismTargets(count) {
+  const out = new Float32Array(count * 3);
+  const rings = 6;
+  for (let i = 0; i < count; i += 1) {
+    if (i < count * 0.74) {
+      const layer = i % rings;
+      const angle = Math.random() * Math.PI * 2;
+      if (layer < 3) {
+        // Interlocking diamond wireframe petals
+        const rBase = 2.0 + layer * 0.68;
+        const lobe = 0.72 + 0.28 * Math.cos(angle * 4);
+        const r = rBase * lobe + (Math.random() - 0.5) * 0.18;
+        out[i * 3] = Math.cos(angle) * r;
+        out[i * 3 + 1] = Math.sin(angle) * r;
+        out[i * 3 + 2] = Math.sin(angle * 2 + layer) * 0.75 + (Math.random() - 0.5) * 0.25;
+      } else {
+        // Outer orbital halo ring
+        const r = 3.25 + (Math.random() - 0.5) * 0.45;
+        const tilt = layer === 4 ? 0.65 : -0.58;
+        const x = Math.cos(angle) * r;
+        const y = Math.sin(angle) * r;
+        out[i * 3] = x;
+        out[i * 3 + 1] = y * Math.cos(tilt);
+        out[i * 3 + 2] = y * Math.sin(tilt) + (Math.random() - 0.5) * 0.2;
+      }
+    } else {
+      out[i * 3] = (Math.random() - 0.5) * 26;
+      out[i * 3 + 1] = (Math.random() - 0.5) * 18;
+      out[i * 3 + 2] = (Math.random() - 0.5) * 16 - 4;
+    }
+  }
+  return out;
+}
+
+function buildScatterTargets(count) {
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 3.2 + Math.random() * 8.5;
+    out[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    out[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta) * 0.78;
+    out[i * 3 + 2] = r * Math.cos(phi) - 2;
+  }
+  return out;
 }
 
 export default function CosmicScene3D({ variant = "hero" }) {
@@ -180,197 +248,170 @@ export default function CosmicScene3D({ variant = "hero" }) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(46, initial.w / initial.h, 0.1, 80);
-    camera.position.set(0, 0, isAuth ? 11.2 : 9.4);
+    camera.position.set(0, 0, isAuth ? 11.4 : 10.6);
 
-    // Master hero assembly positioned slightly right on desktop hero for clean headline clearance
-    const orbGroup = new THREE.Group();
+    const masterGroup = new THREE.Group();
     const getBaseX = (w) => {
       if (isAuth) return 0;
-      return w >= 1024 ? 2.15 : w >= 768 ? 1.15 : 0;
+      return w >= 1024 ? 1.55 : 0;
     };
     const getBaseScale = (w) => {
-      if (isAuth) return w >= 768 ? 1.0 : 0.78;
-      return w >= 1024 ? 1.08 : w >= 768 ? 0.92 : 0.72;
+      if (isAuth) return w >= 768 ? 0.92 : 0.72;
+      return w >= 1024 ? 1.0 : w >= 768 ? 0.85 : 0.66;
     };
-    orbGroup.position.set(getBaseX(initial.w), isAuth ? 0.15 : 0.1, 0);
-    orbGroup.scale.setScalar(getBaseScale(initial.w));
-    scene.add(orbGroup);
+    masterGroup.position.set(getBaseX(initial.w), 0, 0);
+    masterGroup.scale.setScalar(getBaseScale(initial.w));
+    scene.add(masterGroup);
 
-    // 1. Central Golden-Amber Glass Core Sphere
-    const coreGeo = new THREE.SphereGeometry(1.55, 64, 64);
-    const coreMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uCoreColor: { value: new THREE.Color("#070913") },
-        uAmberRim: { value: new THREE.Color("#fbbf24") },
-        uIndigoRim: { value: new THREE.Color("#818cf8") },
-      },
-      vertexShader: CORE_VERTEX,
-      fragmentShader: CORE_FRAGMENT,
-      transparent: true,
-    });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    orbGroup.add(coreMesh);
-
-    // Outer ambient glow shell
-    const haloGeo = new THREE.SphereGeometry(2.15, 48, 48);
-    const haloMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uGlowColor: { value: new THREE.Color("#f59e0b") },
-        uIntensity: { value: isAuth ? 0.75 : 1.12 },
-      },
-      vertexShader: CORE_VERTEX,
-      fragmentShader: HALO_FRAGMENT,
-      blending: THREE.AdditiveBlending,
-      side: THREE.BackSide,
+    // 1. Central Soft White/Cool-Blue Core Bloom (NO garish pink/magenta!)
+    const corePlaneGeo = new THREE.PlaneGeometry(4.4, 4.4);
+    const corePlaneMat = new THREE.ShaderMaterial({
+      uniforms: { uBloom: { value: prefersReducedMotion ? 1.0 : 0.0 } },
+      vertexShader: SPRITE_VERTEX,
+      fragmentShader: CORE_GLOW_FRAGMENT,
       transparent: true,
       depthWrite: false,
-    });
-    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-    orbGroup.add(haloMesh);
-
-    // Faint cool indigo secondary aura
-    const indigoHaloGeo = new THREE.SphereGeometry(2.55, 36, 36);
-    const indigoHaloMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uGlowColor: { value: new THREE.Color("#6366f1") },
-        uIntensity: { value: isAuth ? 0.36 : 0.42 },
-      },
-      vertexShader: CORE_VERTEX,
-      fragmentShader: HALO_FRAGMENT,
       blending: THREE.AdditiveBlending,
-      side: THREE.BackSide,
-      transparent: true,
-      depthWrite: false,
     });
-    orbGroup.add(new THREE.Mesh(indigoHaloGeo, indigoHaloMat));
+    const corePlane = new THREE.Mesh(corePlaneGeo, corePlaneMat);
+    corePlane.position.z = -0.35;
+    masterGroup.add(corePlane);
 
-    // 2. Concentric Tilted Orbital Rings
-    const ringConfigs = [
-      { radius: 2.35, tube: 0.022, color: 0xfbbf24, opacity: 0.62, rx: 1.24, ry: 0.32, rz: -0.18, speed: 0.12 },
-      { radius: 2.85, tube: 0.032, color: 0x1e293b, opacity: 0.78, rx: 1.38, ry: -0.45, rz: 0.25, speed: -0.09 },
-      { radius: 3.35, tube: 0.015, color: 0xfde68a, opacity: 0.42, rx: 1.12, ry: 0.64, rz: 0.12, speed: 0.065 },
-      { radius: 3.85, tube: 0.011, color: 0x818cf8, opacity: 0.32, rx: 1.52, ry: -0.22, rz: -0.42, speed: -0.05 },
+    // 2. Subtle Dark-Gold Concentric Orbital Rings (nodding to IdeaEra's obsidian orb)
+    const ringDefs = [
+      { r: 2.35, tube: 0.011, color: 0xf59e0b, opacity: isAuth ? 0.2 : 0.28, rx: 1.24, ry: 0.3, rz: -0.18, speed: 0.09 },
+      { r: 3.15, tube: 0.012, color: 0x64748b, opacity: isAuth ? 0.16 : 0.22, rx: 1.38, ry: -0.42, rz: 0.24, speed: -0.06 },
+      { r: 3.9, tube: 0.008, color: 0x93c5fd, opacity: isAuth ? 0.1 : 0.16, rx: 1.15, ry: 0.56, rz: 0.1, speed: 0.045 },
     ];
-    const rings = ringConfigs.map((cfg) => {
-      const geo = new THREE.TorusGeometry(cfg.radius, cfg.tube, 18, 140);
+    const rings = ringDefs.map((cfg) => {
+      const geo = new THREE.TorusGeometry(cfg.r, cfg.tube, 12, 128);
       const mat = new THREE.MeshBasicMaterial({
         color: cfg.color,
         transparent: true,
         opacity: cfg.opacity,
-        blending: cfg.color === 0x1e293b ? THREE.NormalBlending : THREE.AdditiveBlending,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.rotation.set(cfg.rx, cfg.ry, cfg.rz);
-      orbGroup.add(mesh);
-      return { mesh, speed: cfg.speed, baseRz: cfg.rz };
+      masterGroup.add(mesh);
+      return { mesh, baseOpacity: cfg.opacity, baseRz: cfg.rz, speed: cfg.speed };
     });
 
-    // 3. Swirling Golden Orbital Light Trails (particle stream hugging the main orbital plane)
-    const trailCount = isAuth ? 280 : 420;
-    const trailPos = new Float32Array(trailCount * 3);
-    const trailCol = new Float32Array(trailCount * 3);
-    const trailSize = new Float32Array(trailCount);
-    const trailPhase = new Float32Array(trailCount);
-    const goldColor = new THREE.Color("#fcd34d");
-    const whiteColor = new THREE.Color("#ffffff");
-    const amberColor = new THREE.Color("#f59e0b");
+    // 3. Morphing 2,600-Star 3D Bokeh Particle System (Spiral ↔ Cursor ↔ Prism)
+    const particleCount = isAuth ? 1100 : initial.w < 768 ? 1400 : 2600;
+    const pos0 = buildSpiralTargets(particleCount);
+    const pos1 = buildCursorTargets(particleCount);
+    const pos2 = buildPrismTargets(particleCount);
+    const scatter = buildScatterTargets(particleCount);
 
-    for (let i = 0; i < trailCount; i += 1) {
-      const angle = (i / trailCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.12;
-      const radius = 2.2 + Math.random() * 1.45;
-      const spreadY = (Math.random() - 0.5) * 0.45;
-      trailPos[i * 3] = Math.cos(angle) * radius;
-      trailPos[i * 3 + 1] = spreadY;
-      trailPos[i * 3 + 2] = Math.sin(angle) * radius;
-      const c = i % 5 === 0 ? whiteColor : i % 2 === 0 ? goldColor : amberColor;
-      trailCol[i * 3] = c.r;
-      trailCol[i * 3 + 1] = c.g;
-      trailCol[i * 3 + 2] = c.b;
-      trailSize[i] = 1.6 + Math.random() * 2.4;
-      trailPhase[i] = Math.random() * Math.PI * 2;
-    }
+    const colors = new Float32Array(particleCount * 3);
+    const sizes = new Float32Array(particleCount);
+    const phases = new Float32Array(particleCount);
 
-    const trailGeo = new THREE.BufferGeometry();
-    trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
-    trailGeo.setAttribute("aColor", new THREE.BufferAttribute(trailCol, 3));
-    trailGeo.setAttribute("aSize", new THREE.BufferAttribute(trailSize, 1));
-    trailGeo.setAttribute("aPhase", new THREE.BufferAttribute(trailPhase, 1));
-    const trailMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: dpr } },
-      vertexShader: STAR_VERTEX,
-      fragmentShader: STAR_FRAGMENT,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const trailPoints = new THREE.Points(trailGeo, trailMat);
-    trailPoints.rotation.set(0.32, 0.2, -0.24);
-    orbGroup.add(trailPoints);
-
-    // 4. Floating Tilted Glass Brief Cards (BriefReady motif: Confirmed / Unclear / Missing)
-    const cardSpecs = [
-      { pos: [-2.85, 1.38, 1.15], rot: [0.16, 0.42, -0.09], w: 1.18, h: 0.78, border: 0x34d399, fill: 0x064e3b },
-      { pos: [2.75, 1.1, 0.75], rot: [-0.14, -0.46, 0.08], w: 1.12, h: 0.74, border: 0xfbbf24, fill: 0x78350f },
-      { pos: [2.55, -1.52, 1.28], rot: [0.12, -0.35, -0.06], w: 1.05, h: 0.68, border: 0xfb7185, fill: 0x881337 },
-      { pos: [-2.5, -1.32, 0.85], rot: [-0.12, 0.38, 0.05], w: 1.02, h: 0.66, border: 0x818cf8, fill: 0x1e1b4b },
+    // Astra palette: cool ice-blue, crisp starlight white, warm amber/peach
+    const palette = [
+      new THREE.Color("#dbeafe"),
+      new THREE.Color("#93c5fd"),
+      new THREE.Color("#ffffff"),
+      new THREE.Color("#fdba74"),
+      new THREE.Color("#f59e0b"),
     ];
-    const floatingCards = cardSpecs.map((spec, idx) => {
-      const card = createFloatingCard(spec.w, spec.h, spec.border, spec.fill);
-      card.position.set(...spec.pos);
-      card.rotation.set(...spec.rot);
-      orbGroup.add(card);
-      return { card, baseY: spec.pos[1], baseRotY: spec.rot[1], phase: idx * 1.45 };
-    });
 
-    // 5. Full-Viewport 3D Drifting Starfield / Pixel Flecks
-    const starCount = isAuth ? 900 : 1450;
-    const starPos = new Float32Array(starCount * 3);
-    const starCol = new Float32Array(starCount * 3);
-    const starSize = new Float32Array(starCount);
-    const starPhase = new Float32Array(starCount);
-    const iceBlue = new THREE.Color("#93c5fd");
-
-    for (let i = 0; i < starCount; i += 1) {
-      starPos[i * 3] = (Math.random() - 0.5) * 34;
-      starPos[i * 3 + 1] = (Math.random() - 0.5) * 24;
-      starPos[i * 3 + 2] = (Math.random() - 0.5) * 26 - 3;
-
-      const pick = Math.random();
-      const c = pick < 0.62 ? whiteColor : pick < 0.86 ? goldColor : iceBlue;
-      starCol[i * 3] = c.r;
-      starCol[i * 3 + 1] = c.g;
-      starCol[i * 3 + 2] = c.b;
-
-      starSize[i] = Math.random() < 0.12 ? 3.2 + Math.random() * 2.4 : 1.3 + Math.random() * 1.9;
-      starPhase[i] = Math.random() * Math.PI * 2;
+    for (let i = 0; i < particleCount; i += 1) {
+      const roll = Math.random();
+      const c =
+        roll < 0.36
+          ? palette[0]
+          : roll < 0.62
+            ? palette[1]
+            : roll < 0.78
+              ? palette[2]
+              : roll < 0.92
+                ? palette[3]
+                : palette[4];
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+      sizes[i] = Math.random() < 0.08 ? 4.4 + Math.random() * 2.8 : 1.4 + Math.random() * 2.4;
+      phases[i] = Math.random() * Math.PI * 2;
     }
 
     const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    starGeo.setAttribute("aColor", new THREE.BufferAttribute(starCol, 3));
-    starGeo.setAttribute("aSize", new THREE.BufferAttribute(starSize, 1));
-    starGeo.setAttribute("aPhase", new THREE.BufferAttribute(starPhase, 1));
+    starGeo.setAttribute("position", new THREE.BufferAttribute(pos0, 3));
+    starGeo.setAttribute("aPos0", new THREE.BufferAttribute(pos0, 3));
+    starGeo.setAttribute("aPos1", new THREE.BufferAttribute(pos1, 3));
+    starGeo.setAttribute("aPos2", new THREE.BufferAttribute(pos2, 3));
+    starGeo.setAttribute("aScatter", new THREE.BufferAttribute(scatter, 3));
+    starGeo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
+    starGeo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+    starGeo.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
+
     const starMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uPixelRatio: { value: dpr } },
-      vertexShader: STAR_VERTEX,
-      fragmentShader: STAR_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: dpr },
+        uMorph01: { value: 0 },
+        uMorph12: { value: 0 },
+        uScatterAmt: { value: 0 },
+        uBloom: { value: prefersReducedMotion ? 1.0 : 0.0 },
+      },
+      vertexShader: BOKEH_VERTEX,
+      fragmentShader: BOKEH_FRAGMENT,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const starField = new THREE.Points(starGeo, starMat);
-    scene.add(starField);
 
-    // Interactive state
+    const starPoints = new THREE.Points(starGeo, starMat);
+    masterGroup.add(starPoints);
+
+    // Interactive state: pointer parallax + click-drag/arrow rotation + scroll morph + bloom replay
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+    const drag = { active: false, lastX: 0, lastY: 0, rotX: 0, rotY: 0, velX: 0, velY: 0 };
     let scrollTarget = 0;
     let scrollSmooth = 0;
+    let bloomStart = performance.now();
 
     const onPointerMove = (e) => {
       pointer.tx = (e.clientX / window.innerWidth) * 2 - 1;
       pointer.ty = (e.clientY / window.innerHeight) * 2 - 1;
+      if (drag.active) {
+        const dx = e.clientX - drag.lastX;
+        const dy = e.clientY - drag.lastY;
+        drag.velY = dx * 0.0065;
+        drag.velX = dy * 0.005;
+        drag.rotY += drag.velY;
+        drag.rotX += drag.velX;
+        drag.lastX = e.clientX;
+        drag.lastY = e.clientY;
+      }
+    };
+
+    const onPointerDown = (e) => {
+      if (isAuth) return;
+      // Ignore interactive controls so clicking buttons/links never triggers dragging
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === "a" || tag === "button" || tag === "input" || tag === "textarea" || tag === "select") {
+        return;
+      }
+      drag.active = true;
+      drag.lastX = e.clientX;
+      drag.lastY = e.clientY;
+    };
+
+    const onPointerUp = () => {
+      drag.active = false;
+    };
+
+    const onKeyDown = (e) => {
+      if (isAuth) return;
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (e.key === "ArrowLeft") drag.velY -= 0.04;
+      if (e.key === "ArrowRight") drag.velY += 0.04;
+      if (e.key === "ArrowUp") drag.velX -= 0.035;
+      if (e.key === "ArrowDown") drag.velX += 0.035;
     };
 
     const onScroll = () => {
@@ -378,13 +419,21 @@ export default function CosmicScene3D({ variant = "hero" }) {
       scrollTarget = Math.min(Math.max(window.scrollY / maxScroll, 0), 1);
     };
 
+    const onReplay = () => {
+      bloomStart = performance.now();
+      drag.rotX = 0;
+      drag.rotY = 0;
+      drag.velX = 0;
+      drag.velY = 0;
+    };
+
     const onResize = () => {
       const s = getSize();
       camera.aspect = s.w / s.h;
       camera.updateProjectionMatrix();
       renderer.setSize(s.w, s.h, false);
-      orbGroup.position.x = getBaseX(s.w);
-      orbGroup.scale.setScalar(getBaseScale(s.w));
+      masterGroup.position.x = getBaseX(s.w);
+      masterGroup.scale.setScalar(getBaseScale(s.w));
     };
 
     const onContextLost = (e) => {
@@ -393,60 +442,84 @@ export default function CosmicScene3D({ variant = "hero" }) {
     };
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
+    window.addEventListener("briefready:replay-cosmic", onReplay);
     renderer.domElement.addEventListener("webglcontextlost", onContextLost);
     onScroll();
 
     let rafId = 0;
     const clock = new THREE.Clock();
 
-    const renderFrame = (elapsed) => {
-      coreMat.uniforms.uTime.value = elapsed;
-      trailMat.uniforms.uTime.value = elapsed;
-      starMat.uniforms.uTime.value = elapsed;
-
+    const renderFrame = (elapsed, nowMs) => {
       pointer.x += (pointer.tx - pointer.x) * 0.045;
       pointer.y += (pointer.ty - pointer.y) * 0.045;
-      scrollSmooth += (scrollTarget - scrollSmooth) * 0.06;
+      scrollSmooth += (scrollTarget - scrollSmooth) * 0.055;
 
-      // Subtle mouse parallax + scroll fade-back on hero
-      const heroScrollFactor = isAuth ? 0 : Math.min(scrollSmooth * 2.2, 1);
-      orbGroup.rotation.y = pointer.x * 0.28 + elapsed * 0.07;
-      orbGroup.rotation.x = pointer.y * 0.16 + heroScrollFactor * 0.25;
-      orbGroup.position.y = (isAuth ? 0.15 : 0.1) + heroScrollFactor * 1.45 - pointer.y * 0.18;
-      orbGroup.position.z = -heroScrollFactor * 4.4;
+      if (!drag.active) {
+        drag.rotY += drag.velY;
+        drag.rotX += drag.velX;
+        drag.velX *= 0.92;
+        drag.velY *= 0.92;
+      }
 
-      const s = getSize();
-      const baseScale = getBaseScale(s.w);
-      const shrink = isAuth ? 1 : 1 - heroScrollFactor * 0.34;
-      orbGroup.scale.setScalar(baseScale * shrink);
+      const bloomRaw = prefersReducedMotion ? 1.0 : Math.min((nowMs - bloomStart) / 2100, 1.0);
+      const bloom = 1 - Math.pow(1 - bloomRaw, 3);
 
+      // Scroll-driven 3-stage Astra constellation morphs (strictly hero variant)
+      let morph01 = 0;
+      let morph12 = 0;
+      let scatterAmt = 0;
+      if (!isAuth) {
+        morph01 = smoothstep(0.18, 0.42, scrollSmooth);
+        morph12 = smoothstep(0.56, 0.78, scrollSmooth);
+        const burstA = Math.sin(smoothstep(0.14, 0.46, scrollSmooth) * Math.PI) * 0.58;
+        const burstB = Math.sin(smoothstep(0.52, 0.82, scrollSmooth) * Math.PI) * 0.54;
+        scatterAmt = Math.max(burstA, burstB);
+      }
+
+      starMat.uniforms.uTime.value = elapsed;
+      starMat.uniforms.uMorph01.value = morph01;
+      starMat.uniforms.uMorph12.value = morph12;
+      starMat.uniforms.uScatterAmt.value = scatterAmt;
+      starMat.uniforms.uBloom.value = bloom;
+
+      // Core glow & orbital rings gently dissolve as user scrolls into Cursor & Prism constellations
+      const coreFade = isAuth ? 0.55 : Math.max(0.12, 1.0 - smoothstep(0.05, 0.34, scrollSmooth));
+      corePlaneMat.uniforms.uBloom.value = bloom * coreFade;
       rings.forEach((r) => {
         r.mesh.rotation.z = r.baseRz + elapsed * r.speed;
-      });
-      trailPoints.rotation.y = elapsed * 0.09;
-
-      floatingCards.forEach((fc) => {
-        fc.card.position.y = fc.baseY + Math.sin(elapsed * 0.8 + fc.phase) * 0.12;
-        fc.card.rotation.y = fc.baseRotY + Math.cos(elapsed * 0.55 + fc.phase) * 0.07;
+        r.mesh.material.opacity = r.baseOpacity * (isAuth ? 1 : Math.max(0.28, coreFade));
       });
 
-      // Gentle starfield drift & depth parallax
-      starField.rotation.y = elapsed * 0.018 + pointer.x * 0.06;
-      starField.rotation.x = pointer.y * 0.04 - scrollSmooth * 0.32;
-      starField.position.y = scrollSmooth * 1.6;
+      // Gently slide sculpture horizontally across sections for editorial balance
+      const s = getSize();
+      const baseX = getBaseX(s.w);
+      const shiftX = isAuth
+        ? 0
+        : s.w >= 1024
+          ? baseX * (1 - morph01 * 1.55 + morph12 * 1.15)
+          : 0;
+      masterGroup.position.x = shiftX;
+      masterGroup.position.y = pointer.y * -0.14;
+
+      // Combine slow orbital drift + pointer parallax + interactive drag/arrow rotation
+      masterGroup.rotation.y = elapsed * (isAuth ? 0.032 : 0.055) + pointer.x * 0.22 + drag.rotY;
+      masterGroup.rotation.x = pointer.y * 0.14 + drag.rotX;
 
       renderer.render(scene, camera);
     };
 
     if (prefersReducedMotion) {
-      renderFrame(1.5);
+      renderFrame(1.5, performance.now() + 3000);
     } else {
       const animate = () => {
         rafId = window.requestAnimationFrame(animate);
         if (document.hidden) return;
-        renderFrame(clock.getElapsedTime());
+        renderFrame(clock.getElapsedTime(), performance.now());
       };
       animate();
     }
@@ -454,8 +527,12 @@ export default function CosmicScene3D({ variant = "hero" }) {
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("briefready:replay-cosmic", onReplay);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
@@ -474,6 +551,7 @@ export default function CosmicScene3D({ variant = "hero" }) {
   return (
     <div className={`cx-scene ${isAuth ? "cx-scene--auth" : ""}`} aria-hidden="true">
       <div className="cx-scene__fallback" />
+      <div className="cx-scene__ambient" />
       {!fallback && <div ref={hostRef} className="cx-scene__mount" />}
       <div className="cx-scene__scrim" />
       <div className="cx-scene__vignette" />

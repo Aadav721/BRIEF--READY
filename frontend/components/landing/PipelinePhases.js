@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 
 const PHASES = [
   {
@@ -76,7 +77,7 @@ export default function PipelinePhases() {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveIdx(idx)}
-              className={`cx-phase-card ${isActive ? "is-active" : ""}`}
+              className={`cx-phase-card cx-spotlight ${isActive ? "is-active" : ""}`}
             >
               <div className="cx-phase-card__meta">
                 <span>{phase.num}</span>
@@ -89,17 +90,30 @@ export default function PipelinePhases() {
         })}
       </div>
 
-      <div className="cx-pipeline__detail" role="tabpanel" aria-live="polite">
-        <div className="cx-pipeline__detail-left">
-          <span className="cx-pill cx-pill--amber">{current.num} · {current.tag}</span>
-          <h4>{current.title}</h4>
-          <p>{current.detail}</p>
-        </div>
-        <Link href="/create" className="cx-btn cx-btn--ghost-light">
-          <span>Open Requirement Studio</span>
-          <span aria-hidden="true">↗</span>
-        </Link>
-      </div>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={current.num}
+          className="cx-pipeline__detail cx-spotlight"
+          role="tabpanel"
+          aria-live="polite"
+          initial={{ opacity: 0, y: 12, filter: "blur(4px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          exit={{ opacity: 0, y: -8, filter: "blur(4px)" }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="cx-pipeline__detail-left">
+            <span className="cx-pill cx-pill--amber">
+              {current.num} · {current.tag}
+            </span>
+            <h4>{current.title}</h4>
+            <p>{current.detail}</p>
+          </div>
+          <Link href="/create" className="cx-btn cx-btn--ghost-light">
+            <span>Open Requirement Studio</span>
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

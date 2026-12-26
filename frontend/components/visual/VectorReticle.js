@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 
 const WAYPOINTS = [
-  { id: "home", label: "VECTOR // INTENT", left: "66%", top: "48%" },
+  { id: "home", label: "VECTOR // INTENT", left: "68%", top: "48%" },
   { id: "why", label: "VECTOR // THESIS", left: "36%", top: "52%" },
-  { id: "principles", label: "VECTOR // PROOF", left: "64%", top: "46%" },
-  { id: "how-it-works", label: "VECTOR // PIPELINE", left: "34%", top: "54%" },
-  { id: "features", label: "VECTOR // MODULES", left: "68%", top: "50%" },
-  { id: "about", label: "VECTOR // ISOLATION", left: "38%", top: "47%" },
-  { id: "modules", label: "VECTOR // CONVERGENCE", left: "58%", top: "52%" },
+  { id: "discovery", label: "VECTOR // DISCOVERY", left: "64%", top: "46%" },
+  { id: "features", label: "VECTOR // RESONANCE", left: "34%", top: "50%" },
+  { id: "how-it-works", label: "VECTOR // PIPELINE", left: "66%", top: "54%" },
+  { id: "modules", label: "VECTOR // PORTALS", left: "38%", top: "48%" },
+  { id: "converge", label: "VECTOR // CONVERGENCE", left: "50%", top: "52%" },
 ];
 
 export default function VectorReticle() {

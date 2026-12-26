@@ -47,16 +47,32 @@
   position: absolute;
   inset: -10%;
   background:
-    radial-gradient(46% 42% at 68% 48%, rgba(245, 158, 11, 0.22), rgba(245, 158, 11, 0.04) 42%, transparent 72%),
-    radial-gradient(38% 36% at 62% 52%, rgba(99, 102, 241, 0.16), transparent 68%),
-    radial-gradient(50% 45% at 18% 18%, rgba(30, 41, 59, 0.26), transparent 72%),
+    radial-gradient(46% 42% at 64% 48%, rgba(35, 67, 95, 0.36), rgba(35, 67, 95, 0.08) 46%, transparent 74%),
+    radial-gradient(32% 30% at 64% 48%, rgba(245, 158, 11, 0.12), transparent 64%),
     #050608;
+}
+
+.cx-scene__ambient {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(56% 52% at 62% 50%, rgba(35, 67, 95, 0.42), transparent 72%);
+  opacity: 0.65;
+  animation: cx-ambient-breathe 7.5s ease-in-out infinite;
+}
+
+@keyframes cx-ambient-breathe {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.72;
+  }
 }
 
 .cx-scene--auth .cx-scene__fallback {
   background:
-    radial-gradient(52% 48% at 50% 48%, rgba(245, 158, 11, 0.16), rgba(99, 102, 241, 0.12) 45%, transparent 74%),
-    radial-gradient(44% 40% at 50% 50%, rgba(129, 140, 248, 0.1), transparent 70%),
+    radial-gradient(52% 48% at 50% 48%, rgba(35, 67, 95, 0.34), rgba(12, 18, 34, 0.14) 48%, transparent 74%),
+    radial-gradient(30% 28% at 50% 48%, rgba(245, 158, 11, 0.09), transparent 65%),
     #050608;
 }
 
@@ -90,7 +106,138 @@
 .cx-scene__vignette {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, transparent 48%, rgba(5, 6, 8, 0.78) 100%);
+  background: radial-gradient(circle at 50% 50%, transparent 46%, rgba(0, 0, 0, 0.24) 72%, rgba(0, 0, 0, 0.8) 100%);
+}
+
+/* Cursor-moving ambient glow (desktop pointer only) */
+.cx-cursor-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 440px;
+  height: 440px;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(147, 197, 253, 0.12) 0%,
+    rgba(245, 158, 11, 0.07) 36%,
+    transparent 70%
+  );
+  filter: blur(28px);
+  transition: opacity 0.45s ease;
+  will-change: transform;
+}
+
+.cx-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.cx-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(253, 230, 138, 0.1),
+    rgba(147, 197, 253, 0.06) 38%,
+    transparent 70%
+  );
+  transition: opacity 0.3s ease;
+}
+
+.cx-spotlight:hover::after {
+  opacity: 1;
+}
+
+/* Astra outward-staggered letter entrance */
+.cx-stagger-line {
+  display: inline-block;
+}
+
+.cx-stagger-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.cx-stagger-char {
+  display: inline-block;
+  opacity: 0;
+  transform: translate3d(var(--cx-shift, 18px), 6px, 0);
+  filter: blur(6px);
+  animation: cx-letter-in 0.85s cubic-bezier(0.16, 1, 0.3, 1) var(--cx-delay, 0s) forwards;
+}
+
+@keyframes cx-letter-in {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+/* Bottom-right replay constellation control */
+.cx-replay-btn {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(7, 9, 19, 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.84);
+  cursor: pointer;
+  transition: border-color 0.25s ease, color 0.25s ease, transform 0.3s ease, background 0.25s ease;
+}
+
+.cx-replay-btn:hover {
+  border-color: var(--cx-amber-border);
+  color: var(--cx-amber-light);
+  background: rgba(12, 14, 28, 0.86);
+  transform: rotate(-45deg);
+}
+
+.cx-drag-hint {
+  cursor: grab;
+}
+
+.cx-drag-hint:active {
+  cursor: grabbing;
+}
+
+.cx-drag-hint a,
+.cx-drag-hint button,
+.cx-drag-hint input,
+.cx-drag-hint textarea,
+.cx-drag-hint select {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-stagger-char {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    animation: none !important;
+  }
+  .cx-scene__ambient {
+    animation: none !important;
+  }
+  .cx-cursor-glow {
+    display: none !important;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -593,6 +740,178 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 7.5rem 0 2.5rem;
+}
+
+.cx-hero--pure {
+  padding: 7.25rem 0 2.5rem;
+}
+
+.cx-hero__single {
+  margin-block: auto;
+}
+
+.cx-hero__single > * {
+  max-width: 720px;
+}
+
+.cx-section--screen {
+  min-height: 92svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.cx-watermark-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Featured Single Glass Discovery Card (IdeaEra Section 02) */
+.cx-featured-card {
+  border-radius: 26px;
+  padding: clamp(1.75rem, 4vw, 3rem);
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  transition: border-color 0.3s ease, background 0.3s ease;
+}
+
+.cx-featured-card:hover {
+  border-color: var(--cx-amber-border);
+  background: var(--cx-surface-hover);
+}
+
+.cx-featured-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.cx-featured-card__stage {
+  font-family: var(--cx-font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cx-text-muted);
+}
+
+.cx-featured-card__title {
+  margin: 0 0 1rem;
+  font-size: clamp(1.45rem, 2.8vw, 2.1rem);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.cx-featured-card__quote {
+  margin: 0 0 1.75rem;
+  padding: 1rem 1.25rem;
+  border-radius: 14px;
+  border-left: 2px solid var(--cx-amber);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.98rem;
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--cx-text-soft);
+}
+
+.cx-featured-card__buckets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+
+@media (max-width: 820px) {
+  .cx-featured-card__buckets {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cx-mini-bucket {
+  padding: 1.05rem 1.15rem;
+  border-radius: 14px;
+  background: rgba(5, 6, 8, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.cx-mini-bucket--confirmed {
+  border-top: 2px solid #34d399;
+}
+
+.cx-mini-bucket--unclear {
+  border-top: 2px solid #fbbf24;
+}
+
+.cx-mini-bucket--missing {
+  border-top: 2px solid #fb7185;
+}
+
+.cx-mini-bucket__head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--cx-font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cx-text-soft);
+  margin-bottom: 0.65rem;
+}
+
+.cx-mini-bucket ul {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: 0.86rem;
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--cx-text-muted);
+}
+
+.cx-featured-card__foot {
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* 2x2 Capability Grid (IdeaEra Section 03) */
+.cx-nodes-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.35rem;
+  margin-top: 2rem;
+}
+
+@media (max-width: 760px) {
+  .cx-nodes-2x2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cx-center-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 2.75rem;
+}
+
+.cx-portal-card__heading {
+  margin: 1.25rem 0 0.55rem;
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: #ffffff;
+}
+
+.cx-portal-card__desc {
+  margin: 0 0 1.25rem;
+  font-size: 0.88rem;
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--cx-text-muted);
 }
 
 .cx-hero__content {
@@ -1370,12 +1689,12 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(520px, 90vw);
-  height: min(520px, 90vw);
+  width: min(500px, 88vw);
+  height: min(500px, 88vw);
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.16) 0%, rgba(99, 102, 241, 0.08) 45%, transparent 72%);
-  filter: blur(90px);
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.14) 0%, rgba(35, 67, 95, 0.1) 46%, transparent 72%);
+  filter: blur(110px);
   pointer-events: none;
   animation: cx-pulse 6s ease-in-out infinite;
 }
