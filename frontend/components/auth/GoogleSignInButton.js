@@ -33,7 +33,9 @@ export default function GoogleSignInButton({
 
     try {
       const safeNext = sanitizeRedirectPath(next, "/dashboard");
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+      const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+      document.cookie = `briefready_oauth_next=${encodeURIComponent(safeNext)}; Path=/; Max-Age=300; SameSite=Lax${secureFlag}`;
+      const redirectTo = `${window.location.origin}/auth/callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

@@ -174,7 +174,12 @@ test("Auth pages wire Google Sign-In, PasswordInput, Forgot Password link, OTP r
 
   // Callback route handles OAuth errors cleanly without raw error_description leakage
   assert.match(callbackSrc, /mapOAuthCallbackError/);
+  assert.match(callbackSrc, /OAUTH_NEXT_COOKIE/);
+  assert.match(callbackSrc, /maxAge:\s*0/);
   assert.doesNotMatch(callbackSrc, /error_description/);
+  // GoogleSignInButton keeps redirectTo free of nested ?next= query strings (avoids Supabase double-encoding)
+  assert.match(googleBtnSrc, /redirectTo = `\$\{window\.location\.origin\}\/auth\/callback`/);
+  assert.match(googleBtnSrc, /briefready_oauth_next=/);
 
   // Dashboard redirects admins correctly
   assert.match(dashboardSrc, /role === "admin"/);

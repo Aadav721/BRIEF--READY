@@ -4,6 +4,22 @@ import { sanitizeRedirectPath } from "@/lib/authRedirect";
 import { mapOAuthCallbackError } from "@/lib/authErrors";
 
 const ALLOWED_OTP_TYPES = new Set(["email", "signup", "recovery", "email_change"]);
+const OAUTH_NEXT_COOKIE = "briefready_oauth_next";
+
+function readCookieValue(request, cookieName) {
+  const cookieHeader = request.headers.get("cookie") || "";
+  for (const part of cookieHeader.split(";")) {
+    const [rawKey, ...rest] = part.trim().split("=");
+    if (rawKey === cookieName) {
+      try {
+        return decodeURIComponent(rest.join("="));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
 
 function resolveLoginReturnPath(nextPath) {
   if (typeof nextPath === "string") {
@@ -18,7 +34,7 @@ export async function GET(request) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const rawNext = searchParams.get("next");
+  const rawNext = searchParams.get("next") || readCookieValue(request, OAUTH_NEXT_COOKIE);
   const rawError = searchParams.get("error");
   const rawErrorCode = searchParams.get("error_code");
   const fallbackNext = type === "recovery" ? "/auth/reset-password" : "/dashboard";
@@ -28,6 +44,11 @@ export async function GET(request) {
   const redirectWithNoStore = (targetUrl) => {
     const response = NextResponse.redirect(targetUrl);
     response.headers.set("Cache-Control", "no-store, private, max-age=0");
+    response.cookies.set(OAUTH_NEXT_COOKIE, "", {
+      path: "/",
+      maxAge: 0,
+      sameSite: "lax",
+    });
     return response;
   };
 
