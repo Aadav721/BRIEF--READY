@@ -3,26 +3,52 @@
 import Link from "next/link";
 import { useAuth } from "@/components/providers/AuthProvider";
 import StatusBadge from "@/components/common/StatusBadge";
+import { SkeletonLine } from "@/components/common/Skeleton";
+import { getDashboardPathForRole } from "@/lib/navigation";
 
 export default function RoleGuard({ requiredRole, children }) {
-  const { loading, profileLoading, platformProfile } = useAuth();
+  const { loading, profileLoading, profileError, platformProfile, refreshPlatformProfile } = useAuth();
   const actualRole = platformProfile?.account_role ?? null;
   const labelFor = (r) => (r === "client" ? "Client" : r === "freelancer" ? "Freelancer" : r === "admin" ? "Administrator" : "User");
   const requiredLabel = labelFor(requiredRole);
   const actualLabel = labelFor(actualRole);
-  const ownDashboard =
-    actualRole === "client"
-      ? "/client/dashboard"
-      : actualRole === "freelancer"
-        ? "/freelancer/dashboard"
-        : actualRole === "admin"
-          ? "/admin"
-          : "/dashboard";
+  const ownDashboard = getDashboardPathForRole(actualRole);
 
-  if (loading || profileLoading) {
+  // Only show loading skeleton when we do NOT yet have a verified role for the current user.
+  // Background token refreshes keep the active route mounted with zero flicker or state loss.
+  if (loading || (profileLoading && !platformProfile)) {
     return (
-      <section className="card">
-        <p className="card-subtitle">Verifying account permissions…</p>
+      <section className="card" role="status" aria-live="polite" aria-label="Loading workspace content">
+        <div className="dash-skeleton-stack">
+          <SkeletonLine width="38%" height={22} />
+          <SkeletonLine width="100%" height={16} />
+          <SkeletonLine width="82%" height={16} />
+        </div>
+        <p className="card-subtitle" style={{ marginTop: "0.75rem" }}>Verifying account permissions…</p>
+      </section>
+    );
+  }
+
+  // Transient backend/network error must NEVER masquerade as "Complete Role Setup First".
+  if (!actualRole && profileError) {
+    return (
+      <section className="card" role="alert">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Unable to Verify Workspace Permissions</h2>
+            <p className="card-subtitle">{profileError}</p>
+          </div>
+          <StatusBadge label="Connection Issue" variant="connecting" />
+        </div>
+        <div className="platform-inline-actions" style={{ marginTop: "0.75rem" }}>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            onClick={() => refreshPlatformProfile()}
+          >
+            Retry
+          </button>
+        </div>
       </section>
     );
   }

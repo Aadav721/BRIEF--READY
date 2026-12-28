@@ -15,7 +15,10 @@ export default function NotificationsCenter() {
 
   const load = useCallback(async () => {
     const token = await getAccessToken();
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     const res = await listNotifications(token);
     if (res.ok) {
       setItems(res.data?.notifications || []);
@@ -41,14 +44,20 @@ export default function NotificationsCenter() {
 
   const handleRead = async (id) => {
     const token = await getAccessToken();
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     await markNotificationRead(id, token);
     load();
   };
 
   const handleReadAll = async () => {
     const token = await getAccessToken();
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     await markAllNotificationsRead(token);
     load();
   };

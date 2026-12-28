@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -40,7 +40,8 @@ import {
   CosmicPageTransition,
 } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { checkBackendHealth } from "@/lib/api";
+import { useWorkspaceUI } from "@/components/providers/WorkspaceUIProvider";
+import { isRouteActive, normalizeRoutePath } from "@/lib/navigation";
 
 const AI_SIDEBAR_LINKS = [
   { href: "/create", label: "New Request", icon: Plus },
@@ -93,10 +94,28 @@ function getInitials(label) {
 }
 
 export default function WorkspaceShell({ title, description, breadcrumbs = [], actions = null, children }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = normalizeRoutePath(rawPathname);
   const router = useRouter();
-  const { user, platformProfile, signOut } = useAuth();
+  const {
+    user,
+    platformProfile,
+    loading: authLoading,
+    profileLoading,
+    profileError,
+    refreshPlatformProfile,
+    signOut,
+  } = useAuth();
+  const {
+    collapsed,
+    toggleCollapsed,
+    apiState,
+    saveSidebarScrollTop,
+    getSidebarScrollTop,
+  } = useWorkspaceUI();
+
   const accountRole = platformProfile?.account_role ?? null;
+  const isRoleResolving = authLoading || (profileLoading && !platformProfile);
   const portalLinks =
     accountRole === "client"
       ? CLIENT_SIDEBAR_LINKS
@@ -107,30 +126,31 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
           : [{ href: "/onboarding", label: "Choose Role", icon: ShieldCheck }];
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [apiState, setApiState] = useState("connecting");
+  const navRef = useRef(null);
 
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem("br_ws_collapsed") === "1") {
-        setCollapsed(true);
-      }
-    } catch {
-      // Ignore storage access errors
+  // Restore sidebar scroll position synchronously on mount / route changes so clicking
+  // lower menu items (Notifications, Reviews, Disputes, History, Profile) NEVER snaps to top.
+  useLayoutEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+    const savedScroll = getSidebarScrollTop();
+    if (savedScroll > 0) {
+      navEl.scrollTop = savedScroll;
     }
-  }, []);
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem("br_ws_collapsed", next ? "1" : "0");
-      } catch {
-        // Ignore storage access errors
+    const activeLink = navEl.querySelector('[aria-current="page"]');
+    if (activeLink && typeof activeLink.scrollIntoView === "function") {
+      const navRect = navEl.getBoundingClientRect();
+      const itemRect = activeLink.getBoundingClientRect();
+      if (itemRect.top < navRect.top || itemRect.bottom > navRect.bottom) {
+        activeLink.scrollIntoView({ block: "nearest" });
+        saveSidebarScrollTop(navEl.scrollTop);
       }
-      return next;
-    });
+    }
+  }, [pathname, accountRole, getSidebarScrollTop, saveSidebarScrollTop]);
+
+  const handleNavScroll = (event) => {
+    saveSidebarScrollTop(event.currentTarget.scrollTop);
   };
 
   const handleSignOut = async () => {
@@ -144,21 +164,6 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
       setSigningOut(false);
     }
   };
-
-  useEffect(() => {
-    let active = true;
-    checkBackendHealth({
-      onRetry: () => {
-        if (active) setApiState("connecting");
-      },
-    }).then((result) => {
-      if (!active) return;
-      setApiState(result.connected ? "connected" : "unavailable");
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -180,10 +185,8 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
         ? "/freelancer/notifications"
         : null;
 
-  const renderNavLink = ({ href, label, icon: Icon }, exactOnly = false) => {
-    const isActive = exactOnly
-      ? pathname === href
-      : pathname === href || pathname.startsWith(`${href}/`);
+  const renderNavLink = ({ href, label, icon: Icon }) => {
+    const isActive = isRouteActive(pathname, href);
     return (
       <Link
         key={href}
@@ -255,30 +258,55 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
             </div>
           </div>
 
-          <nav className="sidebar-nav">
-            {accountRole === "client" && (
+          <nav ref={navRef} className="sidebar-nav" onScroll={handleNavScroll}>
+            {isRoleResolving ? (
+              <div className="sidebar-skeleton-group" role="status" aria-live="polite">
+                <span className="sidebar-nav__label">Loading workspace…</span>
+                {[1, 2, 3, 4, 5, 6].map((idx) => (
+                  <span key={idx} className="sidebar-skeleton-row" aria-hidden="true" />
+                ))}
+              </div>
+            ) : !accountRole && profileError ? (
+              <div className="sidebar-skeleton-group" role="alert">
+                <span className="sidebar-nav__label">Connection Issue</span>
+                <button
+                  type="button"
+                  className="sidebar-link"
+                  onClick={() => refreshPlatformProfile()}
+                >
+                  <span className="sidebar-link__icon">
+                    <ShieldCheck size={16} strokeWidth={1.9} />
+                  </span>
+                  <span className="ws-link-label">Retry Workspace Load</span>
+                </button>
+              </div>
+            ) : (
               <>
-                <span className="sidebar-nav__label">BriefReady AI</span>
-                {AI_SIDEBAR_LINKS.map((item) => renderNavLink(item, true))}
+                {accountRole === "client" && (
+                  <>
+                    <span className="sidebar-nav__label">BriefReady AI</span>
+                    {AI_SIDEBAR_LINKS.map((item) => renderNavLink(item))}
+                  </>
+                )}
+
+                <span className={`sidebar-nav__label ${accountRole === "client" ? "sidebar-nav__label--spaced" : ""}`}>
+                  {accountRole === "client"
+                    ? "Client Portal"
+                    : accountRole === "freelancer"
+                      ? "Freelancer Portal"
+                      : accountRole === "admin"
+                        ? "Admin Governance"
+                        : "Collaboration Portal"}
+                </span>
+                {portalLinks.map((item) => renderNavLink(item))}
               </>
             )}
-
-            <span className={`sidebar-nav__label ${accountRole === "client" ? "sidebar-nav__label--spaced" : ""}`}>
-              {accountRole === "client"
-                ? "Client Portal"
-                : accountRole === "freelancer"
-                  ? "Freelancer Portal"
-                  : accountRole === "admin"
-                    ? "Admin Governance"
-                    : "Collaboration Portal"}
-            </span>
-            {portalLinks.map((item) => renderNavLink(item, false))}
           </nav>
 
           <div className="workspace-sidebar__footer">
             {!collapsed && (
               <div className="sidebar-phase-card">
-                <span className="sidebar-phase-card__title">Telemetry Â· Live</span>
+                <span className="sidebar-phase-card__title">Telemetry · Live</span>
                 <StatusBadge label={badge.label} variant={badge.variant} className="status-badge--compact" />
                 <p className="sidebar-phase-card__hint">
                   Gemini AI, Supabase Auth, RLS database &amp; private Storage active.
@@ -294,7 +322,7 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
                 {!collapsed && (
                   <div className="ws-user-meta">
                     <span className="sidebar-user-card__label">
-                      {accountRole ? `Active Â· ${accountRole}` : "Signed in"}
+                      {accountRole ? `Active · ${accountRole}` : "Signed in"}
                     </span>
                     <span className="sidebar-user-card__email">{displayName}</span>
                   </div>
@@ -313,7 +341,7 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
                 <span className="sidebar-link__icon">
                   <LogOut size={15} />
                 </span>
-                <span className="ws-link-label">{signingOut ? "Signing outâ€¦" : "Sign Out"}</span>
+                <span className="ws-link-label">{signingOut ? "Signing out…" : "Sign Out"}</span>
               </button>
             ) : (
               <Link href="/login" className="sidebar-link sidebar-link--muted" title={collapsed ? "Sign In" : undefined}>
@@ -324,7 +352,7 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
               </Link>
             )}
             <Link href="/" className="sidebar-link sidebar-link--muted" title={collapsed ? "Back to Landing" : undefined}>
-              <span className="sidebar-link__icon" aria-hidden="true">â†</span>
+              <span className="sidebar-link__icon" aria-hidden="true">←</span>
               <span className="ws-link-label">Back to Landing</span>
             </Link>
           </div>

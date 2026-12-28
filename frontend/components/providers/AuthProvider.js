@@ -3,8 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createClient, isSupabaseClientConfigured } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
-
 import { getPlatformIdentity } from "@/lib/api";
+import { shouldClearProfileOnError, shouldShowProfileLoading } from "@/lib/navigation";
 
 const AuthContext = createContext(null);
 
@@ -13,48 +13,95 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [platformProfile, setPlatformProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState(null);
   const [loading, setLoading] = useState(true);
   const supabaseRef = useRef(null);
   const lastUserIdRef = useRef(null);
+  const loadedProfileUserIdRef = useRef(null);
+  const platformProfileRef = useRef(null);
   const profileInFlightRef = useRef(null);
   const configured = isSupabaseClientConfigured();
 
-  const loadPlatformProfile = useCallback(async (supabaseClient) => {
-    if (profileInFlightRef.current) {
-      return profileInFlightRef.current;
-    }
-    const client = supabaseClient ?? supabaseRef.current ?? createClient();
-    if (!client) {
-      setPlatformProfile(null);
-      return null;
-    }
-    setProfileLoading(true);
-    const task = (async () => {
-      try {
-        const { data } = await client.auth.getSession();
-        const token = data?.session?.access_token;
-        if (!token) {
-          setPlatformProfile(null);
-          return null;
-        }
-        const res = await getPlatformIdentity(token);
-        if (res.ok && res.data) {
-          setPlatformProfile(res.data);
-          return res.data;
-        }
-        setPlatformProfile(null);
-        return null;
-      } catch {
-        setPlatformProfile(null);
-        return null;
-      } finally {
-        setProfileLoading(false);
-        profileInFlightRef.current = null;
-      }
-    })();
-    profileInFlightRef.current = task;
-    return task;
+  const updatePlatformProfile = useCallback((nextProfile, ownerUserId = null) => {
+    platformProfileRef.current = nextProfile;
+    loadedProfileUserIdRef.current = nextProfile ? ownerUserId : null;
+    setPlatformProfile(nextProfile);
   }, []);
+
+  const loadPlatformProfile = useCallback(
+    async (supabaseClient, targetUserId = null, { forceRefresh = false } = {}) => {
+      if (profileInFlightRef.current && !forceRefresh) {
+        return profileInFlightRef.current;
+      }
+      const client = supabaseClient ?? supabaseRef.current ?? createClient();
+      if (!client) {
+        updatePlatformProfile(null, null);
+        setProfileError(null);
+        return null;
+      }
+
+      const resolvedTargetId = targetUserId ?? lastUserIdRef.current;
+      const showSpinner = shouldShowProfileLoading({
+        loadedUserId: loadedProfileUserIdRef.current,
+        nextUserId: resolvedTargetId,
+        hasLoadedProfile: Boolean(platformProfileRef.current),
+      });
+      if (showSpinner) {
+        setProfileLoading(true);
+      }
+
+      const task = (async () => {
+        try {
+          const { data } = await client.auth.getSession();
+          const token = data?.session?.access_token;
+          const sessionUserId = data?.session?.user?.id ?? resolvedTargetId;
+          if (!token) {
+            updatePlatformProfile(null, null);
+            setProfileError(null);
+            return null;
+          }
+          const res = await getPlatformIdentity(token);
+          if (res.ok && res.data) {
+            updatePlatformProfile(res.data, sessionUserId);
+            setProfileError(null);
+            return res.data;
+          }
+
+          // Only wipe an already-verified profile on definitive auth/missing-profile responses.
+          // Transient network errors / 5xx cold-start timeouts must NEVER switch the sidebar to "Choose Role".
+          const hasMatchingLoadedProfile =
+            Boolean(platformProfileRef.current) &&
+            loadedProfileUserIdRef.current === sessionUserId;
+          if (shouldClearProfileOnError(res.status) || !hasMatchingLoadedProfile) {
+            updatePlatformProfile(null, null);
+            if (!shouldClearProfileOnError(res.status)) {
+              setProfileError(res.error || "Unable to verify account permissions right now.");
+            } else {
+              setProfileError(null);
+            }
+          }
+          return hasMatchingLoadedProfile && !shouldClearProfileOnError(res.status)
+            ? platformProfileRef.current
+            : null;
+        } catch {
+          const hasMatchingLoadedProfile =
+            Boolean(platformProfileRef.current) &&
+            loadedProfileUserIdRef.current === resolvedTargetId;
+          if (!hasMatchingLoadedProfile) {
+            updatePlatformProfile(null, null);
+            setProfileError("Unable to reach the server to verify your workspace role.");
+          }
+          return hasMatchingLoadedProfile ? platformProfileRef.current : null;
+        } finally {
+          setProfileLoading(false);
+          profileInFlightRef.current = null;
+        }
+      })();
+      profileInFlightRef.current = task;
+      return task;
+    },
+    [updatePlatformProfile]
+  );
 
   useEffect(() => {
     if (!configured) {
@@ -71,22 +118,34 @@ export function AuthProvider({ children }) {
 
     let active = true;
 
-    const applyAuthenticatedUser = (nextUser) => {
+    const applyAuthenticatedUser = (nextUser, { isBackgroundEvent = false } = {}) => {
       if (!nextUser) {
         lastUserIdRef.current = null;
         setUser(null);
-        setPlatformProfile(null);
+        setProfileError(null);
+        updatePlatformProfile(null, null);
         clearWorkspace();
         return;
       }
-      if (lastUserIdRef.current && lastUserIdRef.current !== nextUser.id) {
+      const isDifferentUser = Boolean(lastUserIdRef.current && lastUserIdRef.current !== nextUser.id);
+      if (isDifferentUser) {
         clearWorkspace();
-        setPlatformProfile(null);
+        updatePlatformProfile(null, null);
+        setProfileError(null);
       }
       lastUserIdRef.current = nextUser.id;
       setUser(nextUser);
       bindDraftOwner(nextUser.id);
-      loadPlatformProfile(supabase);
+
+      // Avoid refetching profile on silent TOKEN_REFRESHED / USER_UPDATED when already verified for this user.
+      const alreadyVerifiedSameUser =
+        !isDifferentUser &&
+        loadedProfileUserIdRef.current === nextUser.id &&
+        Boolean(platformProfileRef.current);
+      if (isBackgroundEvent && alreadyVerifiedSameUser) {
+        return;
+      }
+      loadPlatformProfile(supabase, nextUser.id);
     };
 
     // Validate initial user identity against Supabase Auth server (never trust raw session alone).
@@ -94,10 +153,10 @@ export function AuthProvider({ children }) {
       .getUser()
       .then(({ data, error }) => {
         if (!active) return;
-        applyAuthenticatedUser(error || !data?.user ? null : data.user);
+        applyAuthenticatedUser(error || !data?.user ? null : data.user, { isBackgroundEvent: false });
       })
       .catch(() => {
-        if (active) applyAuthenticatedUser(null);
+        if (active) applyAuthenticatedUser(null, { isBackgroundEvent: false });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -109,17 +168,22 @@ export function AuthProvider({ children }) {
       if (!active) return;
       const nextUser = session?.user ?? null;
       if (event === "SIGNED_OUT" || !nextUser) {
-        applyAuthenticatedUser(null);
+        applyAuthenticatedUser(null, { isBackgroundEvent: false });
         return;
       }
-      applyAuthenticatedUser(nextUser);
+      const isBackgroundEvent =
+        event === "TOKEN_REFRESHED" ||
+        event === "INITIAL_SESSION" ||
+        event === "USER_UPDATED" ||
+        (event === "SIGNED_IN" && lastUserIdRef.current === nextUser.id);
+      applyAuthenticatedUser(nextUser, { isBackgroundEvent });
     });
 
     return () => {
       active = false;
       subscription?.unsubscribe();
     };
-  }, [configured, bindDraftOwner, clearWorkspace]);
+  }, [configured, bindDraftOwner, clearWorkspace, loadPlatformProfile, updatePlatformProfile]);
 
   const getAccessToken = useCallback(async () => {
     const supabase = supabaseRef.current ?? createClient();
@@ -138,14 +202,16 @@ export function AuthProvider({ children }) {
         await supabase.auth.signOut();
       }
     } finally {
+      lastUserIdRef.current = null;
       setUser(null);
-      setPlatformProfile(null);
+      setProfileError(null);
+      updatePlatformProfile(null, null);
       clearWorkspace();
     }
-  }, [clearWorkspace]);
+  }, [clearWorkspace, updatePlatformProfile]);
 
   const refreshPlatformProfile = useCallback(
-    () => loadPlatformProfile(supabaseRef.current),
+    () => loadPlatformProfile(supabaseRef.current, lastUserIdRef.current, { forceRefresh: true }),
     [loadPlatformProfile]
   );
 
@@ -154,6 +220,7 @@ export function AuthProvider({ children }) {
       user,
       platformProfile,
       profileLoading,
+      profileError,
       loading,
       isConfigured: configured,
       getAccessToken,
@@ -164,6 +231,7 @@ export function AuthProvider({ children }) {
       user,
       platformProfile,
       profileLoading,
+      profileError,
       loading,
       configured,
       getAccessToken,

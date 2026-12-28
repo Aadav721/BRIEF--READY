@@ -5,6 +5,7 @@ import "./editorial.css";
 import "./cosmic.css";
 import { WorkspaceProvider } from "@/components/providers/WorkspaceProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
+import { WorkspaceUIProvider } from "@/components/providers/WorkspaceUIProvider";
 import { MotionProvider } from "@/components/motion/MotionPrimitives";
 
 const inter = Inter({
@@ -92,7 +93,9 @@ export default function RootLayout({ children }) {
       <body>
         <MotionProvider>
           <WorkspaceProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              <WorkspaceUIProvider>{children}</WorkspaceUIProvider>
+            </AuthProvider>
           </WorkspaceProvider>
         </MotionProvider>
       </body>

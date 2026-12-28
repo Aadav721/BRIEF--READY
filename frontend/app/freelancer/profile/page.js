@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
+import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -176,7 +177,7 @@ export default function FreelancerProfilePage() {
       title="Freelancer Profile"
       description="Build your verified professional profile. Identity and certificate verifications are tracked separately."
       breadcrumbs={[
-        { label: "Dashboard", href: "/dashboard" },
+        { label: "Freelancer Dashboard", href: "/freelancer/dashboard" },
         { label: "Freelancer Profile" },
       ]}
       actions={
@@ -185,21 +186,7 @@ export default function FreelancerProfilePage() {
         </Link>
       }
     >
-      {role !== "freelancer" ? (
-        <section className="card">
-          <h2 className="card-title">Freelancer Account Required</h2>
-          <p className="card-subtitle">
-            {role === "client"
-              ? "Your account is registered as a client."
-              : "Please choose the Freelancer role on onboarding first."}
-          </p>
-          <div className="platform-inline-actions" style={{ marginTop: "1rem" }}>
-            <Link href={role === "client" ? "/client/profile" : "/onboarding"} className="btn btn--primary btn--sm">
-              {role === "client" ? "Open Client Profile" : "Choose Role"}
-            </Link>
-          </div>
-        </section>
-      ) : (
+      <RoleGuard requiredRole="freelancer">
         <div className="analysis-stack">
           <section className="verification-pair-grid" aria-label="Verification status indicators">
             <div className="card verification-indicator-card">
@@ -536,7 +523,7 @@ export default function FreelancerProfilePage() {
             </section>
           )}
         </div>
-      )}
+      </RoleGuard>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </WorkspaceShell>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
+import RoleGuard from "@/components/auth/RoleGuard";
 import Toast from "@/components/common/Toast";
 import StatusBadge from "@/components/common/StatusBadge";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -93,7 +94,7 @@ export default function ClientProfilePage() {
       title="Client Profile"
       description="Add your organization or personal details used when sharing projects with freelancers."
       breadcrumbs={[
-        { label: "Dashboard", href: "/dashboard" },
+        { label: "Client Dashboard", href: "/client/dashboard" },
         { label: "Client Profile" },
       ]}
       actions={
@@ -102,21 +103,7 @@ export default function ClientProfilePage() {
         </Link>
       }
     >
-      {role !== "client" ? (
-        <section className="card">
-          <h2 className="card-title">Client Account Required</h2>
-          <p className="card-subtitle">
-            {role === "freelancer"
-              ? "Your account is registered as a freelancer. Use the Freelancer Profile page instead."
-              : "Please select the Client role during onboarding to access this portal."}
-          </p>
-          <div className="platform-inline-actions" style={{ marginTop: "1rem" }}>
-            <Link href={role === "freelancer" ? "/freelancer/profile" : "/onboarding"} className="btn btn--primary btn--sm">
-              {role === "freelancer" ? "Open Freelancer Profile" : "Choose Role"}
-            </Link>
-          </div>
-        </section>
-      ) : (
+      <RoleGuard requiredRole="client">
         <section className="card">
           <div className="card-header">
             <div>
@@ -240,7 +227,7 @@ export default function ClientProfilePage() {
             </form>
           )}
         </section>
-      )}
+      </RoleGuard>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </WorkspaceShell>
   );

@@ -14,7 +14,11 @@ export default function ProjectHistoryView() {
     let active = true;
     (async () => {
       const token = await getAccessToken();
-      if (!token || !active) return;
+      if (!active) return;
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       const res = await getProjectHistory(token);
       if (active && res.ok) setData(res.data || { archived_projects: [], collaborations: [], reviews: [] });
       if (active) setLoading(false);

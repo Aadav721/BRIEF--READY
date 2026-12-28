@@ -57,7 +57,11 @@ function FreelancerDashboardContent() {
     let active = true;
     (async () => {
       const token = await getAccessToken();
-      if (!token || !active) return;
+      if (!active) return;
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       const [pRes, cRes, oRes, sRes, obRes] = await Promise.all([
         getFreelancerProfile(token),
         listOwnCertificates(token),

@@ -65,6 +65,10 @@ function ClientExecutionContent() {
     if (res.ok) {
       setPlanState(res.data);
       setError("");
+    } else if (res.status === 404) {
+      // No execution plan has been generated yet for this project — show clean empty state.
+      setPlanState(null);
+      setError("");
     } else {
       setError(res.error || "Unable to load execution plan.");
     }

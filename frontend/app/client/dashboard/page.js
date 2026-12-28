@@ -52,7 +52,11 @@ function ClientDashboardContent() {
     let active = true;
     (async () => {
       const token = await getAccessToken();
-      if (!token || !active) return;
+      if (!active) return;
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       const [cpRes, prRes, selRes, frRes] = await Promise.all([
         getClientProfile(token),
         listClientProjects(token),

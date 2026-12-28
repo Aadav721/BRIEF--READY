@@ -7,9 +7,17 @@ import StatusBadge from "@/components/common/StatusBadge";
 import OrbitalSculpture3D from "@/components/workspace/OrbitalSculpture3D";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { discoverFreelancers } from "@/lib/api";
+import { getDashboardPathForRole } from "@/lib/navigation";
 
 export default function FreelancersDiscoveryPage() {
-  const { getAccessToken } = useAuth();
+  const { platformProfile, getAccessToken } = useAuth();
+  const homeHref = getDashboardPathForRole(platformProfile?.account_role ?? "client");
+  const homeLabel =
+    platformProfile?.account_role === "freelancer"
+      ? "Freelancer Dashboard"
+      : platformProfile?.account_role === "admin"
+        ? "Admin Console"
+        : "Client Dashboard";
   const [freelancers, setFreelancers] = useState([]);
   const [compareIds, setCompareIds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -59,8 +67,8 @@ export default function FreelancersDiscoveryPage() {
       title="Discover Freelancers"
       description="Browse published freelancer profiles with genuine recorded skills, portfolios, and separate identity & certificate badges. No invented ratings or reviews."
       breadcrumbs={[
-        { label: "Dashboard", href: "/dashboard" },
-        { label: "Freelancers" },
+        { label: homeLabel, href: homeHref },
+        { label: "Find Freelancers" },
       ]}
     >
       <section className="wsc-hero wsc-hero--compact wsc-hero--prism" aria-label="Talent radar overview">
