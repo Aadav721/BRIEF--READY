@@ -21,6 +21,10 @@ import {
   isWorkspaceDraftEmpty,
   reconcileHydratedDraft,
 } from "../lib/workspaceIsolation.js";
+import {
+  canEditProjectBrief,
+  hydrateWorkspaceFromSavedProject,
+} from "../lib/projectBriefEdit.js";
 
 const SAMPLE_ANALYSIS_RESPONSE = {
   project_title: "Website with Login and Payments",
@@ -644,4 +648,117 @@ test("Round 3 admin console protection, role separation, and execution routes", 
 
   const roleLogin = readFileSync(new URL("../components/auth/RoleLoginForm.js", import.meta.url), "utf8");
   assert.match(roleLogin, /next=\{`\/onboarding\?intent=\$\{expectedRole\}`\}/);
+});
+
+test("canEditProjectBrief allows edits only before a freelancer is invited or assigned", () => {
+  assert.equal(canEditProjectBrief({ status: "DRAFT" }, []), true);
+  assert.equal(canEditProjectBrief({ status: "OPEN" }, []), true);
+  assert.equal(canEditProjectBrief({ status: "IN_SELECTION" }, [{ selection_status: "SHORTLISTED", workflow_status: "" }]), true);
+  assert.equal(canEditProjectBrief({ status: "OPEN" }, [{ selection_status: "DECLINED", workflow_status: "DECLINED" }]), true);
+
+  assert.equal(canEditProjectBrief({ status: "OPEN" }, [{ selection_status: "SHORTLISTED", workflow_status: "INVITED" }]), false);
+  assert.equal(canEditProjectBrief({ status: "OPEN" }, [{ selection_status: "SELECTED", workflow_status: "" }]), false);
+  assert.equal(canEditProjectBrief({ status: "OPEN" }, [{ selection_status: "ACCEPTED", workflow_status: "ACCEPTED" }]), false);
+  assert.equal(canEditProjectBrief({ status: "ASSIGNED" }, []), false);
+  assert.equal(canEditProjectBrief({ status: "WORK_IN_PROGRESS" }, []), false);
+  assert.equal(canEditProjectBrief({ status: "COMPLETED" }, []), false);
+  assert.equal(canEditProjectBrief({ status: "ARCHIVED" }, []), false);
+});
+
+test("hydrateWorkspaceFromSavedProject restores brief draft and strips TBC placeholders", () => {
+  const createEmptyBriefDraft = () => ({
+    overview: "",
+    objectives: "",
+    targetAudience: "",
+    scope: [],
+    features: [],
+    functionalRequirements: [],
+    contentRequirements: [],
+    deliverables: [],
+    budget: "",
+    deadline: "",
+    dependencies: [],
+    technicalRequirements: [],
+    technicalConstraints: [],
+    implementationApproach: "",
+    acceptanceCriteria: [],
+    testingRequirements: [],
+    integrationRequirements: [],
+    specialRequirements: [],
+    constraints: "",
+    responsibilities: "",
+    confirmedRequirements: [],
+    pendingClarifications: [],
+    isSampleLoaded: false,
+    isAiGenerated: false,
+  });
+  const createInitialState = () => ({
+    draftOwnerUserId: null,
+    linkedProjectId: null,
+    projectTitle: "",
+    rawRequest: "",
+    submittedAt: null,
+    analysisMode: "live",
+    analysisResult: null,
+    aiQuestions: [],
+    customQuestions: [],
+    unlockedStep: 1,
+    reviewConfirmed: false,
+    briefReviewed: false,
+    reviewItems: { confirmed: [], unclear: [], missing: [] },
+    briefDraft: createEmptyBriefDraft(),
+  });
+
+  const savedProject = {
+    id: "proj-123",
+    client_user_id: "user-abc",
+    title: "Neighborhood Library App",
+    description: "Build a library app with search.",
+    deadline: null,
+    budget_note: "",
+    status: "DRAFT",
+    brief_snapshot: {
+      source: "briefready_ai",
+      project_title: "Neighborhood Library App",
+      project_summary: "Library web portal",
+      original_request: "Build a library app with search.",
+      confirmed_requirements: [{ requirement: "Book search", source_excerpt: "search" }],
+      unclear_requirements: [{ requirement: "Launch date", issue: "Not stated", client_response: "Next month" }],
+      missing_requirements: [{ requirement: "Budget", reason: "Missing" }],
+      deliverables: [{ title: "Search UI", status: "pending", origin: "ai" }],
+      project_brief: {
+        overview: "Library web portal",
+        objective: "To Be Confirmed",
+        target_audience: "Local readers",
+        scope: ["Web app"],
+        features: ["Book search"],
+        deadline: "To Be Confirmed",
+        budget: "To Be Confirmed",
+      },
+    },
+  };
+
+  const next = hydrateWorkspaceFromSavedProject(savedProject, {
+    createInitialState,
+    createEmptyBriefDraft,
+  });
+
+  assert.equal(next.linkedProjectId, "proj-123");
+  assert.equal(next.projectTitle, "Neighborhood Library App");
+  assert.equal(next.unlockedStep, 5);
+  assert.equal(next.briefDraft.overview, "Library web portal");
+  assert.equal(next.briefDraft.objectives, "");
+  assert.equal(next.briefDraft.deadline, "");
+  assert.equal(next.briefDraft.budget, "");
+  assert.equal(next.briefDraft.targetAudience, "Local readers");
+  assert.deepEqual(next.briefDraft.scope.map((x) => x.text), ["Web app"]);
+  assert.equal(next.briefDraft.deliverables[0].text, "Search UI");
+  assert.equal(next.reviewItems.confirmed[0].requirement, "Book search");
+  assert.equal(next.reviewItems.unclear[0].editableValue, "Next month");
+  assert.equal(next.analysisResult.confirmed_requirements.length, 1);
+
+  const clientProjectsPage = readFileSync(new URL("../app/client/projects/page.js", import.meta.url), "utf8");
+  assert.match(clientProjectsPage, /canEditProjectBrief/);
+  assert.match(clientProjectsPage, /Edit Project Brief/);
+  assert.match(clientProjectsPage, /\/create\?projectId=/);
 });

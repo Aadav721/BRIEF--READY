@@ -31,9 +31,11 @@ import {
   approveClientProjectBrief,
   createClientProject,
   listClientProjects,
+  listSelections,
   requestBriefSuggestion,
   updateClientProject,
 } from "@/lib/api";
+import { canEditProjectBrief } from "@/lib/projectBriefEdit";
 import {
   buildBriefSnapshot,
   computeBriefCompleteness,
@@ -266,6 +268,7 @@ export default function ProjectInputForm() {
     editDeliverable,
     removeDeliverable,
     resetBriefDraft,
+    loadSavedProject,
   } = useWorkspace();
 
   const [titleError, setTitleError] = useState("");
@@ -287,6 +290,8 @@ export default function ProjectInputForm() {
   const submittingRef = useRef(false);
   const abortControllerRef = useRef(null);
   const projectsFetchedRef = useRef(false);
+  const queryHydratedRef = useRef("");
+  const [editProjectId, setEditProjectId] = useState("");
 
   const showToast = useCallback((result) => {
     setToast({
@@ -336,6 +341,54 @@ export default function ProjectInputForm() {
       active = false;
     };
   }, [getAccessToken]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pid = new URLSearchParams(window.location.search).get("projectId") || "";
+    setEditProjectId(pid.trim());
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !projectsLoaded || !editProjectId) return;
+    if (queryHydratedRef.current === editProjectId) return;
+    queryHydratedRef.current = editProjectId;
+
+    let active = true;
+    (async () => {
+      const target = projects.find((p) => p.id === editProjectId);
+      if (!target) {
+        if (active) setActionError("Saved project not found or you do not have access to edit its brief.");
+        return;
+      }
+      const token = await getAccessToken();
+      if (!active || !token) return;
+      const selRes = await listSelections(token);
+      if (!active) return;
+      if (!selRes.ok) {
+        setActionError("Unable to verify freelancer assignment status right now. Please try again.");
+        return;
+      }
+      const projSels = Array.isArray(selRes.data?.selections)
+        ? selRes.data.selections.filter((s) => s.project_id === target.id)
+        : [];
+      if (!canEditProjectBrief(target, projSels)) {
+        setActionError(
+          "This project brief cannot be edited because a freelancer has already been invited or assigned."
+        );
+        return;
+      }
+      loadSavedProject(target);
+      showToast({
+        ok: true,
+        message: `Loaded "${target.title}" for brief editing.`,
+      });
+      window.setTimeout(() => scrollToSection("section-03-brief"), 180);
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [hydrated, projectsLoaded, editProjectId, projects, getAccessToken, loadSavedProject, showToast]);
 
   const linkedProject = useMemo(
     () => projects.find((p) => p.id === linkedProjectId) || null,
@@ -902,6 +955,13 @@ export default function ProjectInputForm() {
           </button>
         ))}
       </nav>
+
+      {unlockedStep < 5 && actionError && (
+        <div className="notice-box notice-box--error" role="alert">
+          <AlertTriangle size={16} />
+          <p>{actionError}</p>
+        </div>
+      )}
 
       {/* 01 — PROJECT INFORMATION */}
       <section id="section-01-project" className="bs-section" aria-label="Project Information">
@@ -1619,7 +1679,7 @@ export default function ProjectInputForm() {
                   disabled={savingDraft || submitting}
                 >
                   <Save size={14} />
-                  <span>{savingDraft ? "Saving…" : "SAVE PROJECT DRAFT"}</span>
+                  <span>{savingDraft ? "Saving…" : linkedProject ? "SAVE BRIEF CHANGES" : "SAVE PROJECT DRAFT"}</span>
                 </button>
 
                 <button

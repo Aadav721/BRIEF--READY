@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeEditableValue } from "@/lib/briefFormatter";
+import { hydrateWorkspaceFromSavedProject } from "@/lib/projectBriefEdit";
 import {
   applyDraftOwner,
   isWorkspaceDraftEmpty,
@@ -584,6 +585,20 @@ export function WorkspaceProvider({ children }) {
     });
   }, []);
 
+  const loadSavedProject = useCallback((project) => {
+    if (!project || typeof project !== "object") return;
+    setState((prev) =>
+      hydrateWorkspaceFromSavedProject(project, {
+        createInitialState,
+        createEmptyBriefDraft,
+        ownerUserId:
+          typeof activeOwnerRef.current === "string"
+            ? activeOwnerRef.current
+            : prev.draftOwnerUserId || null,
+      })
+    );
+  }, []);
+
   const value = useMemo(
     () => ({
       ...state,
@@ -614,6 +629,7 @@ export function WorkspaceProvider({ children }) {
       resetBriefDraft,
       clearWorkspace,
       bindDraftOwner,
+      loadSavedProject,
     }),
     [
       state,
@@ -641,6 +657,7 @@ export function WorkspaceProvider({ children }) {
       resetBriefDraft,
       clearWorkspace,
       bindDraftOwner,
+      loadSavedProject,
     ]
   );
 

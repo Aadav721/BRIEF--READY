@@ -26,6 +26,7 @@ import {
   uploadProjectDocument,
 } from "@/lib/api";
 import { PlusCircleIcon, TrashIcon, FileTextIcon, CheckCircleIcon } from "@/components/common/Icons";
+import { canEditProjectBrief } from "@/lib/projectBriefEdit";
 
 function projectStatusVariant(status) {
   if (status === "COMPLETED") return "confirmed";
@@ -37,11 +38,18 @@ function projectStatusVariant(status) {
 
 function ClientProjectsContent() {
   const { getAccessToken } = useAuth();
-  const { hasSessionDraft, projectTitle: draftTitle, rawRequest: draftRequest, analysisResult, briefDraft } =
-    useWorkspace();
+  const {
+    hasSessionDraft,
+    projectTitle: draftTitle,
+    rawRequest: draftRequest,
+    analysisResult,
+    briefDraft,
+    loadSavedProject,
+  } = useWorkspace();
 
   const [projects, setProjects] = useState([]);
   const [selections, setSelections] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
   const [docsByProject, setDocsByProject] = useState({});
   const [subsBySelection, setSubsBySelection] = useState({});
   const [msgsBySelection, setMsgsBySelection] = useState({});
@@ -461,12 +469,39 @@ function ClientProjectsContent() {
             {projects.map((proj) => {
               const docs = docsByProject[proj.id] || [];
               const projSelections = selections.filter((s) => s.project_id === proj.id);
+              const isSelected = selectedProjectId === proj.id;
+              const briefEditable = canEditProjectBrief(proj, projSelections);
+              const handleCardClick = (event) => {
+                if (
+                  event.target.closest(
+                    "button, a, input, textarea, select, label, details, summary, form"
+                  )
+                ) {
+                  return;
+                }
+                setSelectedProjectId((prev) => (prev === proj.id ? null : proj.id));
+              };
               return (
-                <article key={proj.id} className="project-row-card">
+                <article
+                  key={proj.id}
+                  className={`project-row-card project-row-card--interactive ${isSelected ? "is-selected" : ""}`}
+                  onClick={handleCardClick}
+                >
                   <div className="card-header">
                     <div>
                       <div className="req-section__title-row">
-                        <h3 className="card-title">{proj.title}</h3>
+                        <h3 className="card-title">
+                          <button
+                            type="button"
+                            className="project-card-title-btn"
+                            aria-expanded={isSelected}
+                            onClick={() =>
+                              setSelectedProjectId((prev) => (prev === proj.id ? null : proj.id))
+                            }
+                          >
+                            {proj.title}
+                          </button>
+                        </h3>
                         <StatusBadge
                           label={proj.status}
                           variant={projectStatusVariant(proj.status)}
@@ -480,6 +515,7 @@ function ClientProjectsContent() {
                         {proj.deadline ? `Deadline: ${proj.deadline} · ` : "Deadline: To Be Confirmed · "}
                         {proj.budget_note ? `Budget: ${proj.budget_note}` : "Budget: To Be Confirmed"}
                         {proj.progress_percent > 0 ? ` · Progress: ${proj.progress_percent}%` : ""}
+                        {briefEditable && !isSelected ? " · Click project to edit brief" : ""}
                       </p>
                     </div>
                     <div className="platform-inline-actions">
@@ -508,6 +544,36 @@ function ClientProjectsContent() {
                       </button>
                     </div>
                   </div>
+
+                  {isSelected && (
+                    <div
+                      className={`project-edit-brief-bar ${briefEditable ? "" : "project-edit-brief-bar--locked"}`}
+                      role="region"
+                      aria-label={`Brief edit options for ${proj.title}`}
+                    >
+                      {briefEditable ? (
+                        <>
+                          <p className="project-edit-brief-bar__text">
+                            {proj.brief_approved
+                              ? "No freelancer is assigned yet. Edit to update this approved brief (re-approve & publish when ready)."
+                              : "No freelancer is assigned yet. You can edit the full project brief before assigning a freelancer."}
+                          </p>
+                          <Link
+                            href={`/create?projectId=${encodeURIComponent(proj.id)}`}
+                            className="btn btn--primary btn--sm"
+                            onClick={() => loadSavedProject(proj)}
+                          >
+                            <FileTextIcon size={14} />
+                            <span>Edit Project Brief</span>
+                          </Link>
+                        </>
+                      ) : (
+                        <p className="project-edit-brief-bar__text">
+                          Brief editing is locked because a freelancer has already been invited or assigned to this project.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <p className="project-row-card__desc">{proj.description}</p>
 
