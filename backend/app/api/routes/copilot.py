@@ -24,6 +24,8 @@ from app.core.rate_limit import (
 )
 from app.schemas.copilot import (
     CoPilotAnalyzeRequest,
+    CoPilotAssistRequest,
+    CoPilotAssistResponse,
     CoPilotConverseRequest,
     CoPilotConverseResponse,
     CoPilotExecuteRequest,
@@ -43,6 +45,7 @@ from app.services.ai.base import (
 )
 from app.services.ai.copilot_service import (
     analyze_copilot_sync,
+    assist_multifunctional,
     converse_and_revise,
     execute_copilot_deliverable,
     explain_recommendation,
@@ -196,6 +199,27 @@ async def copilot_execute(
     await _concurrency_guard.acquire_or_429()
     try:
         return await execute_copilot_deliverable(settings, payload)
+    except Exception as exc:
+        raise _ai_http_error(exc) from exc
+    finally:
+        _concurrency_guard.release()
+
+
+@router.post(
+    "/assist",
+    response_model=CoPilotAssistResponse,
+    summary="Unified BRIEF-AI multifunctional assistant (Q&A, drafting, code, estimates, summaries & platform help)",
+)
+async def copilot_assist(
+    payload: CoPilotAssistRequest,
+    request: Request,
+) -> CoPilotAssistResponse:
+    settings: Settings = request.app.state.settings
+    _enforce_rate_limit(request, settings)
+    await _concurrency_guard.acquire_or_429()
+    logger.info("BRIEF-AI assist started (hint=%s, role=%s, len=%d)", payload.task_hint, payload.role_context, len(payload.query))
+    try:
+        return await assist_multifunctional(settings, payload)
     except Exception as exc:
         raise _ai_http_error(exc) from exc
     finally:

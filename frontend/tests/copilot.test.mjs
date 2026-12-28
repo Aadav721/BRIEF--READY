@@ -100,14 +100,18 @@ test("exportCoPilotPlanMarkdown includes complete dynamic plan sections cleanly"
   assert.match(md, /## Change Log\n- v2: Added Auth/);
 });
 
-test("STRICT PLACEMENT: BriefReadyCoPilot exists ONLY on the public homepage hero", () => {
+test("STRICT PLACEMENT: unified BRIEF-AI mounts ONLY on homepage hero and portal top-right shell", () => {
   const appDir = new URL("../app", import.meta.url);
   const compDir = new URL("../components", import.meta.url);
   const homePage = readFileSync(new URL("../app/page.js", import.meta.url), "utf8");
-  assert.match(homePage, /<BriefReadyCoPilot\s*\/>/);
+  assert.match(homePage, /<BriefReadyCoPilot\s+variant="hero"\s+roleContext="visitor"\s*\/>/);
   assert.match(homePage, /id="home" className="cx-hero cx-hero--pure"/);
 
-  // Zero separate AI routes created.
+  const shellSrc = readFileSync(new URL("../components/layout/WorkspaceShell.js", import.meta.url), "utf8");
+  assert.match(shellSrc, /<BriefReadyCoPilot\s+variant="topbar"\s+roleContext=\{accountRole\}\s*\/>/);
+  assert.match(shellSrc, /accountRole === "client" \|\| accountRole === "freelancer"/);
+
+  // Zero separate AI routes created and zero split into two separate AIs.
   assert.equal(existsSync(new URL("../app/ai", import.meta.url)), false);
   assert.equal(existsSync(new URL("../app/copilot", import.meta.url)), false);
 
@@ -115,21 +119,31 @@ test("STRICT PLACEMENT: BriefReadyCoPilot exists ONLY on the public homepage her
     ...collectSourceFiles(fileURLToPath(appDir)),
     ...collectSourceFiles(fileURLToPath(compDir)),
   ];
-  const importers = allFiles.filter((filePath) => {
-    const src = readFileSync(filePath, "utf8");
-    return src.includes("BriefReadyCoPilot") || src.includes("copilotApi");
-  });
-  assert.equal(importers.length, 1, `Expected ONLY app/page.js to import Co-Pilot, found: ${importers.join(", ")}`);
-  assert.match(importers[0].replace(/\\/g, "/"), /\/app\/page\.js$/);
+  const importers = allFiles
+    .filter((filePath) => {
+      const src = readFileSync(filePath, "utf8");
+      return src.includes("BriefReadyCoPilot") || src.includes("copilotApi");
+    })
+    .map((filePath) => filePath.replace(/\\/g, "/"))
+    .sort();
+  assert.equal(
+    importers.length,
+    2,
+    `Expected ONLY app/page.js and WorkspaceShell.js to import BRIEF-AI, found: ${importers.join(", ")}`
+  );
+  assert.match(importers[0], /\/app\/page\.js$/);
+  assert.match(importers[1], /\/components\/layout\/WorkspaceShell\.js$/);
 
   const copilotSrc = readFileSync(new URL("../components/copilot/BriefReadyCoPilot.js", import.meta.url), "utf8");
-  assert.match(copilotSrc, /BRIEFREADY AI/);
-  assert.match(copilotSrc, /INTELLIGENT PROJECT CO-PILOT/);
-  assert.match(copilotSrc, /START WITH AI/i);
+  assert.match(copilotSrc, /BRIEF-AI/);
+  assert.match(copilotSrc, /assistCoPilot/);
+  assert.match(copilotSrc, /COPILOT_QUICK_TASKS/);
+  assert.match(copilotSrc, /Ask BRIEF-AI/);
+  assert.match(copilotSrc, /Analyse Brief/);
+  assert.match(copilotSrc, /Build Full Project Brief/);
   assert.match(copilotSrc, /From your unclear requests into clear briefs\./);
   assert.match(copilotSrc, /Your Unclear Request\. Our intelligence\. A clear path forward\./);
   assert.match(copilotSrc, /Paste the email, chat message, or project notes you received from your client\.\.\./);
-  assert.match(copilotSrc, /Analyse My Idea/);
   assert.match(copilotSrc, /START PROJECT EXECUTION/);
 });
 

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Copy,
   Edit3,
   HelpCircle,
   Loader2,
@@ -22,8 +23,11 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { createClientProject } from "@/lib/api";
 import {
+  ASSIST_MODE_LABELS,
+  assistCoPilot,
   computeCoPilotProgressCounts,
   converseCoPilot,
+  COPILOT_QUICK_TASKS,
   COPILOT_STATUS_LABELS,
   createInitialStages,
   executeCoPilotDeliverable,
@@ -47,14 +51,19 @@ const TABS = [
   { id: "execution", label: "Execution" },
 ];
 
-export default function BriefReadyCoPilot() {
+export default function BriefReadyCoPilot({ variant = "hero", roleContext = "visitor" }) {
   const { platformProfile, getAccessToken } = useAuth();
+  const effectiveRole = roleContext !== "visitor" ? roleContext : (platformProfile?.account_role || "visitor");
   const isClientUser = platformProfile?.account_role === "client";
 
   const [open, setOpen] = useState(false);
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState("");
   const [draftInput, setDraftInput] = useState("");
+  const [assistTurns, setAssistTurns] = useState([]);
+  const [assistBusy, setAssistBusy] = useState(false);
+  const [assistHint, setAssistHint] = useState("auto");
+  const [copiedTurnIdx, setCopiedTurnIdx] = useState(-1);
   const [editingOriginal, setEditingOriginal] = useState(false);
   const [stages, setStages] = useState(createInitialStages);
   const [analysing, setAnalysing] = useState(false);
@@ -173,9 +182,9 @@ export default function BriefReadyCoPilot() {
     setActiveTab("overview");
   };
 
-  const handleRunAnalysis = async (event) => {
+  const handleRunAnalysis = async (event, overrideInput = null) => {
     event?.preventDefault?.();
-    const clean = draftInput.trim();
+    const clean = (typeof overrideInput === "string" ? overrideInput : draftInput).trim();
     if (clean.length < 5) {
       setAnalysisError("Please describe your project idea (at least 5 characters) before analysing.");
       return;
@@ -241,6 +250,69 @@ export default function BriefReadyCoPilot() {
         ? `Asking ${qCount} question${qCount === 1 ? "" : "s"} — enter an option number or click an answer below.`
         : "Analysis complete — review your summary, recommendations, and project plan."
     );
+  };
+
+  const handleAskAssist = async (overrideQuery = "", overrideHint = "") => {
+    const clean = String(overrideQuery || draftInput).trim();
+    if (!clean || assistBusy || analysing) {
+      if (!clean) {
+        setAnalysisError("Please enter a question, draft request, code snippet, or project note for BRIEF-AI.");
+      }
+      return;
+    }
+    if (clean.length > MAX_COPILOT_INPUT_CHARS) {
+      setAnalysisError(`Input exceeds the ${MAX_COPILOT_INPUT_CHARS.toLocaleString()} character limit.`);
+      return;
+    }
+
+    const hintToUse = overrideHint || assistHint || "auto";
+    setAnalysisError("");
+    setActionError("");
+    setAssistBusy(true);
+    const historyPayload = assistTurns.slice(-10).map((t) => ({ role: t.role, message: t.message }));
+    const projectCtx = activeSession?.summary
+      ? `${activeSession.summary.project_title || ""}: ${activeSession.summary.main_objective || ""}`.slice(0, 1200)
+      : "";
+
+    try {
+      const res = await assistCoPilot({
+        query: clean,
+        task_hint: hintToUse,
+        role_context: effectiveRole,
+        history: historyPayload,
+        project_context: projectCtx,
+      });
+      if (!res.ok || !res.data?.answer) {
+        setAnalysisError(res.error || "BRIEF-AI could not answer right now. Please retry.");
+        return;
+      }
+      setAssistTurns((prev) => [
+        ...prev.slice(-18),
+        { role: "user", message: clean, timestamp: res.data.timestamp || new Date().toISOString() },
+        {
+          role: "assistant",
+          message: res.data.answer,
+          detected_mode: res.data.detected_mode || "general_qa",
+          suggested_followups: res.data.suggested_followups || [],
+          should_offer_brief_analysis: Boolean(res.data.should_offer_brief_analysis),
+          limitations_note: res.data.limitations_note || "",
+          source_prompt: clean,
+          timestamp: res.data.timestamp || new Date().toISOString(),
+        },
+      ]);
+      setDraftInput("");
+      setAssistHint("auto");
+    } finally {
+      setAssistBusy(false);
+    }
+  };
+
+  const handleCopyAssistTurn = async (text, idx) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTurnIdx(idx);
+      window.setTimeout(() => setCopiedTurnIdx(-1), 1800);
+    } catch {}
   };
 
   const runConverse = async (payload, successMsg) => {
@@ -570,26 +642,27 @@ export default function BriefReadyCoPilot() {
 
   return (
     <>
-      {/* Compact Hero CTA Trigger — sits cleanly inside #home .cx-hero__actions */}
+      {/* Unified BRIEF-AI Trigger — Homepage Hero OR Client/Freelancer Top-Right Portal Header */}
       <button
         type="button"
-        className="cx-btn cp-hero-trigger"
+        className={variant === "topbar" ? "cp-topbar-trigger" : "cx-btn cp-hero-trigger"}
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title="Open BRIEF-AI (Project Briefs, Q&A, Drafting, Code & Platform Help)"
       >
-        <Sparkles size={15} aria-hidden="true" />
-        <span>{activeSession ? "Continue with AI" : "Start with AI"}</span>
-        <ArrowRight size={14} aria-hidden="true" />
+        <Sparkles size={variant === "topbar" ? 14 : 15} aria-hidden="true" />
+        <span>BRIEF-AI</span>
+        {variant === "hero" && <ArrowRight size={14} aria-hidden="true" />}
       </button>
 
-      {/* Expanded Homepage Co-Pilot Workspace Overlay (portal to body so it sits cleanly above navbar) */}
+      {/* Expanded Unified BRIEF-AI Workspace Overlay (portal to body so it sits cleanly above navbar) */}
       {open && mounted && createPortal(
         <div
           className="cp-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="BriefReady AI Intelligent Project Co-Pilot Workspace"
+          aria-label="BRIEF-AI Unified Project & Task Assistant Workspace"
         >
           <div className="cp-workspace">
             {/* Top Bar */}
@@ -599,8 +672,8 @@ export default function BriefReadyCoPilot() {
                   <Sparkles size={16} />
                 </span>
                 <div>
-                  <strong className="cp-topbar__title">BRIEFREADY AI</strong>
-                  <span className="cp-topbar__sub">Intelligent Project Co-Pilot</span>
+                  <strong className="cp-topbar__title">BRIEF-AI</strong>
+                  <span className="cp-topbar__sub">Unified Project Briefs, Tasks &amp; Q&amp;A</span>
                 </div>
                 <span className={`cp-status-pill cp-status-pill--${String(currentStatus).toLowerCase()}`}>
                   {COPILOT_STATUS_LABELS[currentStatus] || currentStatus}
@@ -622,7 +695,7 @@ export default function BriefReadyCoPilot() {
                   type="button"
                   className="cp-icon-close"
                   onClick={() => setOpen(false)}
-                  aria-label="Close Co-Pilot overlay (keeps session saved)"
+                  aria-label="Close BRIEF-AI overlay (keeps session saved)"
                   title="Minimize (keeps active session)"
                 >
                   <X size={18} />
@@ -683,16 +756,19 @@ export default function BriefReadyCoPilot() {
               {(!activeSession || editingOriginal) && !analysing && (
                 <form className="cp-input-shell" onSubmit={handleRunAnalysis}>
                   <div>
-                    <span className="cp-eyebrow">BRIEFREADY AI // INTELLIGENT PROJECT CO-PILOT</span>
+                    <span className="cp-eyebrow">
+                      BRIEF-AI // UNIFIED ASSISTANT · PRIMARY: PROJECT BRIEFS
+                      {effectiveRole !== "visitor" ? ` · ${effectiveRole.toUpperCase()} MODE` : ""}
+                    </span>
                     <h3 className="cp-panel-title cp-panel-title--hero">
                       {editingOriginal
-                        ? "Edit & Re-Analyse Your Idea"
+                        ? "Edit & Re-Analyse Your Brief"
                         : "From your unclear requests into clear briefs."}
                     </h3>
                     <p className="cp-muted">
-                      Give us your idea, even if it is incomplete. Our AI understands your vision,
-                      discovers what is missing, recommends what you need and helps turn your idea
-                      into an actionable project.
+                      Paste an incomplete client request to build a full brief, clarification wizard,
+                      and plan — or use BRIEF-AI for any question, draft, code snippet, summary, or
+                      platform guide in one place.
                     </p>
                     <p className="cp-tagline-inline">
                       Your Unclear Request. Our intelligence. A clear path forward.
@@ -701,7 +777,7 @@ export default function BriefReadyCoPilot() {
 
                   <textarea
                     className="cp-textarea"
-                    rows={8}
+                    rows={6}
                     maxLength={MAX_COPILOT_INPUT_CHARS}
                     placeholder="Paste the email, chat message, or project notes you received from your client..."
                     value={draftInput}
@@ -709,12 +785,37 @@ export default function BriefReadyCoPilot() {
                       setDraftInput(e.target.value);
                       if (analysisError) setAnalysisError("");
                     }}
-                    aria-label="Describe your project idea or requirements"
+                    aria-label="Describe your project request, question, or task for BRIEF-AI"
                   />
+
+                  {/* Secondary Quick Tasks — all handled inside ONE unified BRIEF-AI */}
+                  <div className="cp-quick-chips" role="group" aria-label="Quick assistant tasks">
+                    {COPILOT_QUICK_TASKS.map((qt) => (
+                      <button
+                        key={qt.id}
+                        type="button"
+                        className={`cp-quick-chip ${assistHint === qt.id ? "is-active" : ""}`}
+                        onClick={() => {
+                          setAssistHint(qt.id);
+                          setAnalysisError("");
+                          if (qt.prompt) {
+                            if (qt.id === "platform_help") {
+                              handleAskAssist(qt.prompt, qt.id);
+                            } else {
+                              setDraftInput(qt.prompt);
+                            }
+                          }
+                        }}
+                        disabled={assistBusy || analysing}
+                      >
+                        {qt.label}
+                      </button>
+                    ))}
+                  </div>
 
                   <div className="cp-row-between">
                     <span className="cp-micro">
-                      {draftInput.length.toLocaleString()} / {MAX_COPILOT_INPUT_CHARS.toLocaleString()} chars · Sessions stay private in this browser tab.
+                      {draftInput.length.toLocaleString()} / {MAX_COPILOT_INPUT_CHARS.toLocaleString()} chars · Analyse builds a full brief; Ask answers any question or task.
                     </span>
                     <div className="cp-inline-actions">
                       {editingOriginal && (
@@ -731,6 +832,7 @@ export default function BriefReadyCoPilot() {
                         className="cp-btn cp-btn--ghost cp-btn--sm"
                         onClick={() => {
                           setDraftInput("");
+                          setAssistHint("auto");
                           setAnalysisError("");
                         }}
                       >
@@ -738,12 +840,21 @@ export default function BriefReadyCoPilot() {
                         <span>Clear</span>
                       </button>
                       <button
+                        type="button"
+                        className="cp-btn cp-btn--secondary"
+                        disabled={assistBusy || draftInput.trim().length < 2}
+                        onClick={() => handleAskAssist()}
+                      >
+                        {assistBusy ? <Loader2 size={14} className="cp-spin" /> : <MessageSquare size={14} />}
+                        <span>{assistBusy ? "Thinking…" : "Ask BRIEF-AI"}</span>
+                      </button>
+                      <button
                         type="submit"
                         className="cp-btn cp-btn--primary"
-                        disabled={draftInput.trim().length < 5}
+                        disabled={assistBusy || draftInput.trim().length < 5}
                       >
                         <Sparkles size={14} />
-                        <span>Analyse My Idea</span>
+                        <span>Analyse Brief</span>
                       </button>
                     </div>
                   </div>
@@ -752,6 +863,82 @@ export default function BriefReadyCoPilot() {
                     <div className="cp-alert cp-alert--error" role="alert">
                       <AlertTriangle size={16} />
                       <span>{analysisError}</span>
+                    </div>
+                  )}
+
+                  {/* Unified Assistant Conversation Thread (secondary tasks inside the same screen) */}
+                  {assistTurns.length > 0 && (
+                    <div className="cp-assist-panel" aria-label="BRIEF-AI conversation history">
+                      <div className="cp-row-between" style={{ marginBottom: "0.55rem" }}>
+                        <strong className="cp-card-heading" style={{ margin: 0 }}>
+                          BRIEF-AI Assistant Thread ({Math.ceil(assistTurns.length / 2)})
+                        </strong>
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn--ghost cp-btn--sm"
+                          onClick={() => setAssistTurns([])}
+                        >
+                          Clear Thread
+                        </button>
+                      </div>
+                      <div className="cp-assist-thread">
+                        {assistTurns.map((turn, idx) => (
+                          <div key={`${turn.timestamp}-${idx}`} className={`cp-msg cp-msg--${turn.role}`}>
+                            <div className="cp-row-between" style={{ gap: "0.5rem" }}>
+                              <span className="cp-micro">
+                                {turn.role === "user"
+                                  ? "YOU"
+                                  : `BRIEF-AI · ${ASSIST_MODE_LABELS[turn.detected_mode] || "Assistant"}`}
+                              </span>
+                              {turn.role === "assistant" && (
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn--ghost cp-btn--sm"
+                                  onClick={() => handleCopyAssistTurn(turn.message, idx)}
+                                >
+                                  {copiedTurnIdx === idx ? <Check size={12} /> : <Copy size={12} />}
+                                  <span>{copiedTurnIdx === idx ? "Copied" : "Copy"}</span>
+                                </button>
+                              )}
+                            </div>
+                            <p className="cp-assist-text">{turn.message}</p>
+                            {turn.limitations_note && (
+                              <p className="cp-micro cp-warn" style={{ marginTop: "0.35rem" }}>
+                                Note: {turn.limitations_note}
+                              </p>
+                            )}
+                            {turn.role === "assistant" && (
+                              <div className="cp-assist-actions">
+                                {turn.should_offer_brief_analysis && turn.source_prompt && (
+                                  <button
+                                    type="button"
+                                    className="cp-btn cp-btn--primary cp-btn--sm"
+                                    onClick={() => {
+                                      setDraftInput(turn.source_prompt);
+                                      setEditingOriginal(false);
+                                      handleRunAnalysis(null, turn.source_prompt);
+                                    }}
+                                  >
+                                    <Sparkles size={12} />
+                                    <span>Build Full Project Brief →</span>
+                                  </button>
+                                )}
+                                {(turn.suggested_followups || []).map((fu) => (
+                                  <button
+                                    key={fu}
+                                    type="button"
+                                    className="cp-quick-chip"
+                                    disabled={assistBusy}
+                                    onClick={() => handleAskAssist(fu, "auto")}
+                                  >
+                                    {fu}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </form>

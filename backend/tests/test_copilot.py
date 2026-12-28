@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.main import create_app
 from app.schemas.copilot import (
+    CoPilotAssistDraft,
     CoPilotDeliverableDraft,
     CoPilotExplainDraft,
     CoPilotGapsDraft,
@@ -464,3 +465,65 @@ def test_long_input_accepted_over_limit_rejected_and_rate_limiter_enforced() -> 
     allowed, retry_after = limiter.check_and_consume("1.1.1.1", per_minute=2, per_hour=10, now=120.0)
     assert allowed is False and retry_after >= 1
     assert limiter.check_and_consume("2.2.2.2", per_minute=2, per_hour=10, now=120.0)[0] is True
+
+
+def test_unified_brief_ai_assist_endpoint_and_limitation_honesty() -> None:
+    app = create_app(_settings())
+    tc = TestClient(app)
+
+    # Blank / whitespace-only queries are rejected strictly.
+    assert tc.post("/api/v1/copilot/assist", json={"query": "   "}).status_code == 422
+
+    # Valid multifunctional query returns structured response with follow-ups & brief handoff flag.
+    qa_draft = CoPilotAssistDraft(
+        answer="Use Active Projects to filter open opportunities and click Accept Project.",
+        detected_mode="platform_help",
+        suggested_followups=["Draft an intro message to the client", "How do meetings work?"],
+        should_offer_brief_analysis=False,
+        limitations_note="",
+    )
+    with patch(
+        "app.services.ai.copilot_service._run_structured_gemini",
+        new=AsyncMock(return_value=(qa_draft, "gemini-3.1-flash-lite")),
+    ):
+        r_ok = tc.post(
+            "/api/v1/copilot/assist",
+            json={
+                "query": "How do I accept an open project?",
+                "task_hint": "platform_help",
+                "role_context": "freelancer",
+                "history": [{"role": "user", "message": "Hi BRIEF-AI"}],
+            },
+        )
+    assert r_ok.status_code == 200
+    body = r_ok.json()
+    assert body["detected_mode"] == "platform_help"
+    assert "Active Projects" in body["answer"]
+    assert body["suggested_followups"] == ["Draft an intro message to the client", "How do meetings work?"]
+    assert body["should_offer_brief_analysis"] is False
+    assert body["limitations_note"] == ""
+    assert body["model_name"] == "gemini-3.1-flash-lite"
+
+    # External action query always surfaces honest limitation even if model leaves it empty.
+    deploy_draft = CoPilotAssistDraft(
+        answer="Here is a deployment checklist and Dockerfile you can run yourself.",
+        detected_mode="code_debug",
+        suggested_followups=["Show render.yaml example"],
+        should_offer_brief_analysis=True,
+        limitations_note="",
+    )
+    with patch(
+        "app.services.ai.copilot_service._run_structured_gemini",
+        new=AsyncMock(return_value=(deploy_draft, "gemini-3.1-flash-lite")),
+    ):
+        r_lim = tc.post(
+            "/api/v1/copilot/assist",
+            json={
+                "query": "Deploy this web app to AWS production for me right now",
+                "role_context": "client",
+            },
+        )
+    assert r_lim.status_code == 200
+    lim_body = r_lim.json()
+    assert "cannot deploy directly" in lim_body["limitations_note"].lower()
+    assert lim_body["should_offer_brief_analysis"] is True

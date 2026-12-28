@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import StatusBadge from "@/components/common/StatusBadge";
+import BriefReadyCoPilot from "@/components/copilot/BriefReadyCoPilot";
 import CosmicEnvironment from "@/components/workspace/CosmicEnvironment";
 import {
   COSMIC_SPRING,
@@ -424,6 +425,10 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
                   <span>My Projects</span>
                 </Link>
               ) : null}
+
+              {(accountRole === "client" || accountRole === "freelancer") && (
+                <BriefReadyCoPilot variant="topbar" roleContext={accountRole} />
+              )}
             </div>
           </header>
 

@@ -96,13 +96,13 @@ export default function HomePage() {
                 <span>Explore Sample Dossier</span>
                 <span aria-hidden="true">↓</span>
               </Link>
-              <BriefReadyCoPilot />
+              <BriefReadyCoPilot variant="hero" roleContext="visitor" />
             </div>
 
             <p className="cp-hero-subline">
-              <span className="cp-hero-subline__brand">BRIEFREADY AI // INTELLIGENT PROJECT CO-PILOT</span>
+              <span className="cp-hero-subline__brand">BRIEF-AI // UNIFIED PROJECT &amp; TASK ASSISTANT</span>
               <span aria-hidden="true">·</span>
-              <span>Your idea. Our intelligence. A clear path forward.</span>
+              <span>Your Unclear Request. Our intelligence. A clear path forward.</span>
             </p>
           </div>
 

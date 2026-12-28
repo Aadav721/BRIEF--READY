@@ -297,6 +297,52 @@ export const explainCoPilotRecommendation = (payload, signal) =>
 export const executeCoPilotDeliverable = (payload, signal) =>
   postCoPilotJson("/api/v1/copilot/execute", payload, signal, 75000);
 
+export const assistCoPilot = (payload, signal) =>
+  postCoPilotJson("/api/v1/copilot/assist", payload, signal, 65000);
+
+export const ASSIST_MODE_LABELS = {
+  brief_scoping: "Project Brief",
+  general_qa: "General Q&A",
+  draft_communication: "Email / Proposal Draft",
+  code_debug: "Code & Debug",
+  cost_timeline: "Cost & Timeline",
+  summarize_rewrite: "Summary / Rewrite",
+  platform_help: "Platform Guide",
+};
+
+export const COPILOT_QUICK_TASKS = [
+  {
+    id: "draft_communication",
+    label: "Draft Email / Proposal",
+    prompt: "Draft a clear, polite message to my client summarizing the project scope and asking for confirmation on the next step.",
+  },
+  {
+    id: "code_debug",
+    label: "Code & Debug",
+    prompt: "Help me design or debug: ",
+  },
+  {
+    id: "cost_timeline",
+    label: "Cost & Timeline",
+    prompt: "Give me a rough planning range for effort, timeline phases, and key risks for: ",
+  },
+  {
+    id: "summarize_rewrite",
+    label: "Summarize / Rewrite",
+    prompt: "Summarize these notes and extract clear action items:\n",
+  },
+  {
+    id: "platform_help",
+    label: "Platform Guide",
+    prompt: "How do I use BriefReady to publish a brief, accept a project, share files, and schedule meetings?",
+  },
+  {
+    id: "general_qa",
+    label: "Ask Anything",
+    prompt: "",
+  },
+];
+
 export function exportCoPilotPlanMarkdown(session) {
   if (!session?.plan) return "";
   const p = session.plan;

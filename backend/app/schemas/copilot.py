@@ -446,3 +446,67 @@ class CoPilotExecuteResponse(BaseModel):
     deliverable: CoPilotDeliverable | None = None
     session_state: CoPilotSessionState
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+AssistTaskHint = Literal[
+    "auto",
+    "general_qa",
+    "draft_communication",
+    "code_debug",
+    "cost_timeline",
+    "summarize_rewrite",
+    "platform_help",
+]
+
+AssistRoleContext = Literal["visitor", "client", "freelancer"]
+
+
+class CoPilotAssistTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    message: str = Field(..., min_length=1, max_length=6000)
+
+
+class CoPilotAssistRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(..., min_length=1, max_length=25000)
+    task_hint: AssistTaskHint = "auto"
+    role_context: AssistRoleContext = "visitor"
+    history: list[CoPilotAssistTurn] = Field(default_factory=list, max_length=12)
+    project_context: str = Field(default="", max_length=4000)
+
+    @field_validator("query")
+    @classmethod
+    def check_query(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Please enter a question or task for BRIEF-AI.")
+        return cleaned
+
+
+class CoPilotAssistDraft(BaseModel):
+    answer: str = Field(..., min_length=1, max_length=16000)
+    detected_mode: Literal[
+        "general_qa",
+        "draft_communication",
+        "code_debug",
+        "cost_timeline",
+        "summarize_rewrite",
+        "platform_help",
+        "brief_scoping",
+    ] = "general_qa"
+    suggested_followups: list[str] = Field(default_factory=list, max_length=5)
+    should_offer_brief_analysis: bool = False
+    limitations_note: str = Field(default="", max_length=800)
+
+
+class CoPilotAssistResponse(BaseModel):
+    answer: str
+    detected_mode: str
+    suggested_followups: list[str] = Field(default_factory=list)
+    should_offer_brief_analysis: bool = False
+    limitations_note: str = ""
+    model_name: str = ""
+    timestamp: str = ""
