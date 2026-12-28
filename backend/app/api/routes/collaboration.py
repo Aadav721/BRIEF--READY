@@ -1229,7 +1229,14 @@ async def list_conversations(
     sel_list = sels if isinstance(sels, list) else []
     latest_by_sel: dict[str, dict[str, Any]] = {}
     unread_by_sel: dict[str, int] = {}
+    hidden_prefixes = (
+        "[BRIEFREADY_TECH_PROPOSAL_V1] ",
+        "[BRIEFREADY_TECH_DECISION_V1] ",
+    )
     for m in msgs if isinstance(msgs, list) else []:
+        body = str(m.get("body") or "")
+        if body.startswith(hidden_prefixes):
+            continue
         sid = str(m.get("selection_id"))
         if sid not in latest_by_sel:
             latest_by_sel[sid] = m
@@ -1365,9 +1372,20 @@ async def upload_selection_attachment(
     if not mime_type or not ext:
         raise HTTPException(status_code=400, detail="Allowed types: PDF, PNG, JPEG, WEBP, TXT, MD, CSV, ZIP.")
     try:
-        sel_rows = await client.request("GET", "project_freelancer_selections", bearer_token=token, params={"id": f"eq.{selection_id}", "select": "id,project_id"})
+        sel_rows = await client.request(
+            "GET",
+            "project_freelancer_selections",
+            bearer_token=token,
+            params={"id": f"eq.{selection_id}", "select": "id,project_id,workflow_status"},
+        )
         if not isinstance(sel_rows, list) or not sel_rows:
             raise HTTPException(status_code=404, detail="Project collaboration not found.")
+        wf_status = str(sel_rows[0].get("workflow_status") or "").upper()
+        if wf_status in {"INVITED", "DECLINED", "CANCELLED"}:
+            raise HTTPException(
+                status_code=403,
+                detail="Project file sharing becomes active once the freelancer accepts the project.",
+            )
         proj_id = sel_rows[0]["project_id"]
         att_id = uuid4()
         storage_path = f"{selection_id}/{att_id}.{ext}"

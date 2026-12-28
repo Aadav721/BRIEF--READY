@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Compass, DollarSign, Edit3, Layers, ShieldCheck, Users } from "lucide-react";
+import { Compass, DollarSign, Edit3, Layers, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import BackendStatusCard from "@/components/dashboard/BackendStatusCard";
@@ -18,6 +18,7 @@ import {
   listSelections,
 } from "@/lib/api";
 import { canEditProjectBrief } from "@/lib/projectBriefEdit";
+import { findActiveSelectionForProject } from "@/lib/projectChat";
 
 function ClientDashboardContent() {
   const { user, platformProfile, getAccessToken } = useAuth();
@@ -309,6 +310,7 @@ function ClientDashboardContent() {
                 {projects.slice(0, 5).map((p) => {
                   const projectSelections = selections.filter((s) => s.project_id === p.id);
                   const editable = canEditProjectBrief(p, projectSelections);
+                  const activeSel = findActiveSelectionForProject(p.id, projectSelections);
                   return (
                     <li key={p.id} className="pd-list__row">
                       <div style={{ minWidth: 0 }}>
@@ -330,6 +332,15 @@ function ClientDashboardContent() {
                           }
                           className="status-badge--compact"
                         />
+                        {activeSel && (
+                          <Link
+                            href={`/client/projects?chat=${encodeURIComponent(activeSel.id)}`}
+                            className="btn btn--primary btn--sm ws-chat-launch-btn"
+                          >
+                            <MessageSquare size={13} aria-hidden="true" />
+                            <span>Chat</span>
+                          </Link>
+                        )}
                         {editable ? (
                           <Link
                             href={`/create?projectId=${encodeURIComponent(p.id)}`}

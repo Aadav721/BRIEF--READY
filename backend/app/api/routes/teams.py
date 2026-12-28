@@ -1283,6 +1283,12 @@ async def send_client_leader_message(
     is_leader = str(assign["team_leader_user_id"]) == str(current_user.id)
     if not is_client and not is_leader:
         raise HTTPException(status_code=403, detail="Only the client and team leader can message here.")
+    wf_status = str(assign.get("workflow_status") or "").upper()
+    if wf_status in {"OFFERED", "ROSTER_PENDING", "DECLINED", "CANCELLED"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Client-team chat becomes active once the team roster is confirmed.",
+        )
     sender_role = "client" if is_client else "team_leader"
     sender_name = await _get_display_name(
         client, current_user, token, "client" if is_client else "freelancer"

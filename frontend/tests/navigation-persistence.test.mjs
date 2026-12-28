@@ -124,26 +124,32 @@ test("WorkspaceShell, RoleGuard, AuthProvider, and scoped boundaries enforce nav
   assert.match(shell, /Retry Workspace Load/);
   assert.doesNotMatch(shell, /router\.push\(/);
 
-  // Client sidebar excludes AI Matches & Compare and Notifications while preserving routes and bell badge.
+  // Client sidebar excludes AI Matches & Compare, Messages & Files, and Notifications while preserving routes and bell dropdown.
   const clientLinksMatch = shell.match(/const CLIENT_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
   assert.ok(clientLinksMatch, "CLIENT_SIDEBAR_LINKS should exist");
   assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/recommendations"|AI Matches & Compare/);
   assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/notifications"|label:\s*"Notifications"/);
+  assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/messages"|label:\s*"Messages & Files"/);
   assert.doesNotMatch(clientLinksMatch[1], /milestone|dispute/i);
   assert.match(clientLinksMatch[1], /href:\s*"\/client\/deliverables"/);
   assert.match(clientLinksMatch[1], /\/freelancers/);
   assert.match(clientLinksMatch[1], /matchPaths:\s*\["\/client\/recommendations"\]/);
 
-  // Freelancer sidebar keeps its Notifications item untouched and excludes milestones/disputes.
+  // Freelancer sidebar excludes Messages & Files, Notifications, and milestones/disputes (notifications live in top-right bell).
   const freelancerLinksMatch = shell.match(/const FREELANCER_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
   assert.ok(freelancerLinksMatch, "FREELANCER_SIDEBAR_LINKS should exist");
-  assert.match(freelancerLinksMatch[1], /\/freelancer\/notifications/);
+  assert.doesNotMatch(freelancerLinksMatch[1], /href:\s*"\/freelancer\/notifications"|label:\s*"Notifications"/);
+  assert.doesNotMatch(freelancerLinksMatch[1], /href:\s*"\/freelancer\/messages"|label:\s*"Messages & Files"/);
   assert.doesNotMatch(freelancerLinksMatch[1], /milestone|dispute/i);
 
-  // Top-right notification bell renders unread badge and stays linked to notifications route.
-  assert.match(shell, /ws-notif-badge/);
-  assert.match(shell, /unreadCount/);
-  assert.match(shell, /formatUnreadBadge/);
+  // Top-right notification bell dropdown renders unread badge and stays as the single primary notification entry point.
+  assert.match(shell, /<NotificationBellDropdown accountRole=\{accountRole\} \/>/);
+  const bell = readFileSync(new URL("../components/collaboration/NotificationBellDropdown.js", import.meta.url), "utf8");
+  assert.match(bell, /ws-notif-badge/);
+  assert.match(bell, /unreadCount/);
+  assert.match(bell, /formatUnreadBadge/);
+  assert.match(bell, /markNotificationRead/);
+  assert.match(bell, /markAllNotificationsRead/);
 
   // Find Freelancers exposes AI Matches & Compare exclusively to clients.
   const freelancersPage = readFileSync(new URL("../app/freelancers/page.js", import.meta.url), "utf8");

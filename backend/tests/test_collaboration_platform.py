@@ -286,6 +286,72 @@ def test_conversations_separate_multiple_accepted_projects_with_files_and_names(
         assert empty_resp.json()["conversations"] == []
 
 
+def test_chat_and_attachments_blocked_before_acceptance_and_hide_tech_protocol_msgs() -> None:
+    app = create_app(_settings())
+    client_id = uuid4()
+    sel_invited = uuid4()
+    sel_declined = uuid4()
+    sel_accepted = uuid4()
+    proj_id = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=client_id)
+    tc = TestClient(app)
+
+    # Pre-acceptance messaging returns 403
+    with patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(sel_invited), "project_id": str(proj_id), "client_user_id": str(client_id), "freelancer_user_id": str(uuid4()), "workflow_status": "INVITED"}],
+        ]
+        r_inv = tc.post(
+            f"/api/v1/platform/selections/{sel_invited}/messages",
+            json={"body": "Can we start early?"},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_inv.status_code == 403
+
+    # Declined selection attachment upload returns 403
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(sel_declined), "project_id": str(proj_id), "workflow_status": "DECLINED"}],
+        ]
+        r_att = tc.post(
+            f"/api/v1/collab/selections/{sel_declined}/attachments",
+            files={"file": ("spec.txt", b"hello project", "text/plain")},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_att.status_code == 403
+
+    # Tech proposal protocol JSON messages are hidden from conversation previews and unread counts
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(sel_accepted), "project_id": str(proj_id), "client_user_id": str(client_id), "freelancer_user_id": str(uuid4()), "shared_project_title": "App Build", "shared_organization_name": "Org", "workflow_status": "ACCEPTED", "updated_at": "2026-12-28T12:00:00Z"}],
+            [
+                {"id": "proto", "selection_id": str(sel_accepted), "sender_user_id": str(uuid4()), "sender_role": "freelancer", "body": "[BRIEFREADY_TECH_PROPOSAL_V1] {\"stack\":\"Next.js\"}", "read_at": None, "created_at": "2026-12-28T14:00:00Z"},
+                {"id": "real", "selection_id": str(sel_accepted), "sender_user_id": str(uuid4()), "sender_role": "freelancer", "body": "Ready for kickoff!", "read_at": None, "created_at": "2026-12-28T13:00:00Z"},
+            ],
+            [],
+            [],
+        ]
+        resp = tc.get("/api/v1/collab/conversations", headers={"Authorization": "Bearer fake-token"})
+        assert resp.status_code == 200
+        convo = resp.json()["conversations"][0]
+        assert convo["latest_message"]["body"] == "Ready for kickoff!"
+        assert convo["unread_count"] == 1
+
+    # Team client-leader chat blocked while OFFERED/ROSTER_PENDING/DECLINED/CANCELLED
+    assign_id = uuid4()
+    with patch("app.db.supabase_rest.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.return_value = [{"id": str(assign_id), "team_id": str(uuid4()), "client_user_id": str(client_id), "team_leader_user_id": str(uuid4()), "workflow_status": "OFFERED"}]
+        r_team = tc.post(
+            f"/api/v1/teams/assignments/{assign_id}/client-messages",
+            json={"body": "Hello team"},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert r_team.status_code == 403
+
+
 def test_meeting_proposal_and_reminder_for_both_client_and_freelancer() -> None:
     from app.db.supabase_rest import SupabaseRestError
 

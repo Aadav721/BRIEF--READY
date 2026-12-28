@@ -1651,6 +1651,9 @@ async def review_technical_proposal(
     }
 
 
+_CHAT_BLOCKED_STATUSES = ("INVITED", "DECLINED", "CANCELLED")
+
+
 @router.post("/selections/{selection_id}/messages", status_code=status.HTTP_201_CREATED)
 async def send_project_message(
     selection_id: UUID,
@@ -1670,11 +1673,20 @@ async def send_project_message(
             "GET",
             "project_freelancer_selections",
             bearer_token=token,
-            params={"id": f"eq.{selection_id}", "select": "id,project_id,client_user_id,freelancer_user_id"},
+            params={
+                "id": f"eq.{selection_id}",
+                "select": "id,project_id,client_user_id,freelancer_user_id,workflow_status",
+            },
         )
         if not isinstance(sel_rows, list) or not sel_rows:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project collaboration not found.")
         sel = sel_rows[0]
+        wf_status = str(sel.get("workflow_status") or "").upper()
+        if wf_status in _CHAT_BLOCKED_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Project chat becomes active once the freelancer accepts the project.",
+            )
         rows = await client.request(
             "POST",
             "project_messages",

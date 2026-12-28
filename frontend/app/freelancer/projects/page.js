@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessageSquare } from "lucide-react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
 import ApprovedBriefViewer from "@/components/project/ApprovedBriefViewer";
-import ProjectMessageThread from "@/components/project/ProjectMessageThread";
+import ProjectChatDrawer from "@/components/project/ProjectChatDrawer";
 import TechnicalProposalsPanel from "@/components/project/TechnicalProposalsPanel";
 import { useAuth } from "@/components/providers/AuthProvider";
 import {
@@ -14,13 +15,18 @@ import {
   createProjectSubmission,
   getOpenOpportunityDetail,
   listOpenOpportunities,
-  listProjectMessages,
   listProjectSubmissions,
   listSelections,
   respondToProjectInvitation,
   updateFreelancerProjectProgress,
 } from "@/lib/api";
-import { getSmartProjectMatches, saveOpportunity, unsaveOpportunity } from "@/lib/collabApi";
+import {
+  getSmartProjectMatches,
+  listConversations,
+  saveOpportunity,
+  unsaveOpportunity,
+} from "@/lib/collabApi";
+import { canOpenProjectChat } from "@/lib/projectChat";
 
 const WORKFLOW_STEPS = [
   "Available Projects",
@@ -60,8 +66,10 @@ function FreelancerProjectsContent() {
   const [acceptNote, setAcceptNote] = useState("");
   const [savingId, setSavingId] = useState(null);
   const [selections, setSelections] = useState([]);
+  const [convoMetaBySelection, setConvoMetaBySelection] = useState({});
+  const [activeChat, setActiveChat] = useState(null);
+  const autoOpenedChatRef = useRef(false);
   const [subsBySelection, setSubsBySelection] = useState({});
-  const [msgsBySelection, setMsgsBySelection] = useState({});
   const [responseNote, setResponseNote] = useState({});
   const [progressDraft, setProgressDraft] = useState({});
   const [subDraft, setSubDraft] = useState({});
@@ -100,15 +108,23 @@ function FreelancerProjectsContent() {
       const token = await getAccessToken();
       if (!token) return;
       const activeFilters = filtersOverride ?? appliedFilters;
-      const [oppRes, selRes] = await Promise.all([
+      const [oppRes, selRes, convRes] = await Promise.all([
         fetchOpportunities(token, activeFilters),
         listSelections(token),
+        listConversations(token),
       ]);
       if (oppRes.ok) {
         setOpportunities(oppRes.items);
         setError("");
       } else {
         setError(oppRes.error);
+      }
+      if (convRes.ok && Array.isArray(convRes.data?.conversations)) {
+        const meta = {};
+        for (const c of convRes.data.conversations) {
+          meta[c.id] = c;
+        }
+        setConvoMetaBySelection(meta);
       }
       if (selRes.ok && Array.isArray(selRes.data?.selections)) {
         const sels = selRes.data.selections;
@@ -119,22 +135,13 @@ function FreelancerProjectsContent() {
         });
         setProgressDraft((prev) => ({ ...nextProgress, ...prev }));
 
-        const [subEntries, msgEntries] = await Promise.all([
-          Promise.all(
-            sels.map(async (s) => {
-              const sr = await listProjectSubmissions(s.id, token);
-              return [s.id, sr.ok && Array.isArray(sr.data?.submissions) ? sr.data.submissions : []];
-            })
-          ),
-          Promise.all(
-            sels.map(async (s) => {
-              const mr = await listProjectMessages(s.id, token);
-              return [s.id, mr.ok && Array.isArray(mr.data?.messages) ? mr.data.messages : []];
-            })
-          ),
-        ]);
+        const subEntries = await Promise.all(
+          sels.map(async (s) => {
+            const sr = await listProjectSubmissions(s.id, token);
+            return [s.id, sr.ok && Array.isArray(sr.data?.submissions) ? sr.data.submissions : []];
+          })
+        );
         setSubsBySelection(Object.fromEntries(subEntries));
-        setMsgsBySelection(Object.fromEntries(msgEntries));
       }
       setLoading(false);
       setFilterLoading(false);
@@ -142,9 +149,43 @@ function FreelancerProjectsContent() {
     [appliedFilters, fetchOpportunities, getAccessToken]
   );
 
+  const refreshConversationMeta = useCallback(async () => {
+    const token = await getAccessToken();
+    if (!token) return;
+    const convRes = await listConversations(token);
+    if (convRes.ok && Array.isArray(convRes.data?.conversations)) {
+      const meta = {};
+      for (const c of convRes.data.conversations) {
+        meta[c.id] = c;
+      }
+      setConvoMetaBySelection(meta);
+    }
+  }, [getAccessToken]);
+
   useEffect(() => {
     refreshData();
   }, [refreshData]);
+
+  // Honor ?chat=<selectionId> deep link strictly within authorized accepted collaborations.
+  useEffect(() => {
+    if (loading || autoOpenedChatRef.current) return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const chatSelId = params.get("chat");
+    if (!chatSelId) return;
+    const match = selections.find((s) => String(s.id) === String(chatSelId) && canOpenProjectChat(s));
+    if (match) {
+      const meta = convoMetaBySelection[match.id];
+      setActiveChat({
+        selectionId: match.id,
+        projectTitle: match.shared_project_title || "Project Conversation",
+        partnerName: meta?.counterparty_name || match.shared_organization_name || "Client",
+        workflowStatus: match.workflow_status || "ACCEPTED",
+        acceptanceNote: match.freelancer_response_note || "",
+      });
+      autoOpenedChatRef.current = true;
+    }
+  }, [loading, selections, convoMetaBySelection]);
 
   const selectionsByProjectId = useMemo(() => {
     const map = {};
@@ -379,7 +420,10 @@ function FreelancerProjectsContent() {
             {selections.map((sel) => {
               const wf = sel.workflow_status || "INVITED";
               const subs = subsBySelection[sel.id] || [];
-              const msgs = msgsBySelection[sel.id] || [];
+              const meta = convoMetaBySelection[sel.id];
+              const unread = Number(meta?.unread_count || 0);
+              const chatActive = canOpenProjectChat(sel);
+              const clientName = meta?.counterparty_name || sel.shared_organization_name || "Client";
               const draft = subDraft[sel.id] || { title: "", summary: "", deliverable_url: "" };
               const canWorkOrSubmit = wf === "ACCEPTED" || wf === "WORK_IN_PROGRESS" || wf === "REVISION_REQUESTED";
               const latestSub = subs[0] || null;
@@ -393,11 +437,40 @@ function FreelancerProjectsContent() {
                         <StatusBadge label={wf} variant={statusVariant(wf)} className="status-badge--compact" />
                       </div>
                       <p className="card-subtitle">
-                        {sel.shared_organization_name ? `${sel.shared_organization_name} · ` : ""}
+                        {clientName ? `Client: ${clientName} · ` : ""}
+                        {sel.shared_organization_name &&
+                        sel.shared_organization_name.toLowerCase() !== clientName.toLowerCase()
+                          ? `${sel.shared_organization_name} · `
+                          : ""}
                         {sel.shared_deadline ? `Deadline: ${sel.shared_deadline} · ` : "Deadline: To Be Confirmed · "}
                         Progress: {sel.progress_percent ?? 0}%
                       </p>
                     </div>
+                    {chatActive && (
+                      <div className="platform-inline-actions">
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm ws-chat-launch-btn"
+                          onClick={() =>
+                            setActiveChat({
+                              selectionId: sel.id,
+                              projectTitle: sel.shared_project_title || "Project Conversation",
+                              partnerName: clientName,
+                              workflowStatus: wf,
+                              acceptanceNote: sel.freelancer_response_note || "",
+                            })
+                          }
+                        >
+                          <MessageSquare size={14} aria-hidden="true" />
+                          <span>Chat</span>
+                          {unread > 0 && (
+                            <span className="ws-chat-unread-pill" aria-label={`${unread} unread messages`}>
+                              {unread > 99 ? "99+" : unread}
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <p className="project-row-card__desc">{sel.shared_project_summary}</p>
@@ -564,14 +637,6 @@ function FreelancerProjectsContent() {
                     canPropose={canWorkOrSubmit}
                     getAccessToken={getAccessToken}
                     onAgreed={refreshData}
-                    notify={notify}
-                  />
-
-                  <ProjectMessageThread
-                    selectionId={sel.id}
-                    messages={msgs}
-                    getAccessToken={getAccessToken}
-                    onSent={refreshData}
                     notify={notify}
                   />
                 </article>
@@ -819,6 +884,20 @@ function FreelancerProjectsContent() {
           </div>
         )}
       </section>
+
+      <ProjectChatDrawer
+        open={Boolean(activeChat)}
+        onClose={() => setActiveChat(null)}
+        mode="selection"
+        selectionId={activeChat?.selectionId || null}
+        projectTitle={activeChat?.projectTitle || "Project Conversation"}
+        partnerName={activeChat?.partnerName || "Client"}
+        workflowStatus={activeChat?.workflowStatus || ""}
+        acceptanceNote={activeChat?.acceptanceNote || ""}
+        role="freelancer"
+        onUpdated={refreshConversationMeta}
+        notify={notify}
+      />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

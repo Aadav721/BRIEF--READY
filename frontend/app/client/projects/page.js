@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { MessageSquare, UsersRound } from "lucide-react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
-import ProjectMessageThread from "@/components/project/ProjectMessageThread";
+import ProjectChatDrawer from "@/components/project/ProjectChatDrawer";
 import TechnicalProposalsPanel from "@/components/project/TechnicalProposalsPanel";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
@@ -18,15 +19,21 @@ import {
   getProjectDocumentDownload,
   listClientProjects,
   listProjectDocuments,
-  listProjectMessages,
   listProjectSubmissions,
   listSelections,
   removeFreelancerSelection,
   reviewProjectSubmission,
   uploadProjectDocument,
 } from "@/lib/api";
+import { listConversations } from "@/lib/collabApi";
+import { listClientTeamAssignments } from "@/lib/teamsApi";
 import { PlusCircleIcon, TrashIcon, FileTextIcon, CheckCircleIcon } from "@/components/common/Icons";
 import { canEditProjectBrief } from "@/lib/projectBriefEdit";
+import {
+  canOpenProjectChat,
+  canOpenTeamClientChat,
+  findActiveTeamAssignmentForProject,
+} from "@/lib/projectChat";
 
 function projectStatusVariant(status) {
   if (status === "COMPLETED") return "confirmed";
@@ -49,10 +56,13 @@ function ClientProjectsContent() {
 
   const [projects, setProjects] = useState([]);
   const [selections, setSelections] = useState([]);
+  const [teamAssignments, setTeamAssignments] = useState([]);
+  const [convoMetaBySelection, setConvoMetaBySelection] = useState({});
+  const [activeChat, setActiveChat] = useState(null);
+  const autoOpenedChatRef = useRef(false);
   const [selectedProjectId, setSelectedProjectId] = useState(null);
   const [docsByProject, setDocsByProject] = useState({});
   const [subsBySelection, setSubsBySelection] = useState({});
-  const [msgsBySelection, setMsgsBySelection] = useState({});
   const [feedbackDraft, setFeedbackDraft] = useState({});
   const [reviewingId, setReviewingId] = useState(null);
   const [approvingId, setApprovingId] = useState(null);
@@ -81,9 +91,11 @@ function ClientProjectsContent() {
   const refreshData = useCallback(async () => {
     const token = await getAccessToken();
     if (!token) return;
-    const [projRes, selRes] = await Promise.all([
+    const [projRes, selRes, convRes, teamRes] = await Promise.all([
       listClientProjects(token),
       listSelections(token),
+      listConversations(token),
+      listClientTeamAssignments(token),
     ]);
     if (projRes.ok && Array.isArray(projRes.data?.projects)) {
       setProjects(projRes.data.projects);
@@ -97,32 +109,85 @@ function ClientProjectsContent() {
     } else if (!projRes.ok) {
       setError(projRes.error || "Unable to load client projects.");
     }
+    if (convRes.ok && Array.isArray(convRes.data?.conversations)) {
+      const meta = {};
+      for (const c of convRes.data.conversations) {
+        meta[c.id] = c;
+      }
+      setConvoMetaBySelection(meta);
+    }
+    if (teamRes.ok && Array.isArray(teamRes.data?.assignments)) {
+      setTeamAssignments(teamRes.data.assignments);
+    }
     if (selRes.ok && Array.isArray(selRes.data?.selections)) {
       const sels = selRes.data.selections;
       setSelections(sels);
-      const [subEntries, msgEntries] = await Promise.all([
-        Promise.all(
-          sels.map(async (s) => {
-            const sr = await listProjectSubmissions(s.id, token);
-            return [s.id, sr.ok && Array.isArray(sr.data?.submissions) ? sr.data.submissions : []];
-          })
-        ),
-        Promise.all(
-          sels.map(async (s) => {
-            const mr = await listProjectMessages(s.id, token);
-            return [s.id, mr.ok && Array.isArray(mr.data?.messages) ? mr.data.messages : []];
-          })
-        ),
-      ]);
+      const subEntries = await Promise.all(
+        sels.map(async (s) => {
+          const sr = await listProjectSubmissions(s.id, token);
+          return [s.id, sr.ok && Array.isArray(sr.data?.submissions) ? sr.data.submissions : []];
+        })
+      );
       setSubsBySelection(Object.fromEntries(subEntries));
-      setMsgsBySelection(Object.fromEntries(msgEntries));
     }
     setLoading(false);
+  }, [getAccessToken]);
+
+  const refreshConversationMeta = useCallback(async () => {
+    const token = await getAccessToken();
+    if (!token) return;
+    const convRes = await listConversations(token);
+    if (convRes.ok && Array.isArray(convRes.data?.conversations)) {
+      const meta = {};
+      for (const c of convRes.data.conversations) {
+        meta[c.id] = c;
+      }
+      setConvoMetaBySelection(meta);
+    }
   }, [getAccessToken]);
 
   useEffect(() => {
     refreshData();
   }, [refreshData]);
+
+  // Honor ?chat=<selectionId> or ?teamChat=<assignmentId> deep links strictly within authorized loaded records.
+  useEffect(() => {
+    if (loading || autoOpenedChatRef.current) return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const chatSelId = params.get("chat");
+    const teamAssignId = params.get("teamChat");
+    if (chatSelId) {
+      const match = selections.find((s) => String(s.id) === String(chatSelId) && canOpenProjectChat(s));
+      if (match) {
+        const meta = convoMetaBySelection[match.id];
+        setActiveChat({
+          mode: "selection",
+          selectionId: match.id,
+          projectTitle: match.shared_project_title || "Project Conversation",
+          partnerName: meta?.counterparty_name || "Assigned Freelancer",
+          workflowStatus: match.workflow_status || match.selection_status || "",
+          acceptanceNote: match.freelancer_response_note || "",
+        });
+        autoOpenedChatRef.current = true;
+      }
+    } else if (teamAssignId) {
+      const tMatch = teamAssignments.find(
+        (a) => String(a.id) === String(teamAssignId) && canOpenTeamClientChat(a)
+      );
+      if (tMatch) {
+        setActiveChat({
+          mode: "team",
+          assignmentId: tMatch.id,
+          projectTitle: tMatch.shared_project_title || "Team Project",
+          partnerName: tMatch.team_name_snapshot || "Team Collective",
+          workflowStatus: tMatch.workflow_status || "",
+          acceptanceNote: tMatch.leader_response_note || "",
+        });
+        autoOpenedChatRef.current = true;
+      }
+    }
+  }, [loading, selections, teamAssignments, convoMetaBySelection]);
 
   const handleImportActiveBrief = () => {
     if (!hasSessionDraft) return;
@@ -635,24 +700,86 @@ function ClientProjectsContent() {
                       <strong>Shortlisted &amp; Assigned Freelancers ({projSelections.length})</strong>
                       <Link href="/freelancers" className="inline-link">Browse Freelancers →</Link>
                     </div>
+                    {(() => {
+                      const activeTeam = findActiveTeamAssignmentForProject(proj.id, teamAssignments);
+                      if (!activeTeam) return null;
+                      return (
+                        <div className="project-subblock" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
+                          <div>
+                            <strong>Assigned Team: {activeTeam.team_name_snapshot}</strong>
+                            <p className="card-subtitle">
+                              Status: {activeTeam.workflow_status} · Leader is primary contact (internal team chat stays private).
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn--primary btn--sm ws-chat-launch-btn"
+                            onClick={() =>
+                              setActiveChat({
+                                mode: "team",
+                                assignmentId: activeTeam.id,
+                                projectTitle: activeTeam.shared_project_title || proj.title,
+                                partnerName: activeTeam.team_name_snapshot || "Team Collective",
+                                workflowStatus: activeTeam.workflow_status || "",
+                                acceptanceNote: activeTeam.leader_response_note || "",
+                              })
+                            }
+                          >
+                            <UsersRound size={14} aria-hidden="true" />
+                            <span>Chat with Team</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     {projSelections.length > 0 && (
                       <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>
                         {projSelections.map((sel) => {
                           const subs = subsBySelection[sel.id] || [];
-                          const msgs = msgsBySelection[sel.id] || [];
+                          const meta = convoMetaBySelection[sel.id];
+                          const unread = Number(meta?.unread_count || 0);
+                          const chatActive = canOpenProjectChat(sel);
+                          const partnerName = meta?.counterparty_name || "Assigned Freelancer";
                           return (
                             <div key={sel.id} className="report-panel analysis-stack">
                               <div className="brief-item-row">
                                 <div>
-                                  <Link href={`/freelancers/${sel.freelancer_user_id}`} className="inline-link">
-                                    View Freelancer Profile →
-                                  </Link>
+                                  <div className="req-section__title-row">
+                                    <strong>{partnerName}</strong>
+                                    <Link href={`/freelancers/${sel.freelancer_user_id}`} className="inline-link">
+                                      View Profile →
+                                    </Link>
+                                  </div>
                                   <p className="card-subtitle">
                                     Workflow: <strong>{sel.workflow_status || sel.selection_status}</strong> · Progress: {sel.progress_percent ?? 0}%
                                     {sel.freelancer_response_note ? ` · Note: "${sel.freelancer_response_note}"` : ""}
                                   </p>
                                 </div>
                                 <div className="platform-inline-actions">
+                                  {chatActive && (
+                                    <button
+                                      type="button"
+                                      className="btn btn--primary btn--sm ws-chat-launch-btn"
+                                      onClick={() =>
+                                        setActiveChat({
+                                          mode: "selection",
+                                          selectionId: sel.id,
+                                          projectTitle: sel.shared_project_title || proj.title,
+                                          partnerName,
+                                          workflowStatus: sel.workflow_status || sel.selection_status || "",
+                                          acceptanceNote: sel.freelancer_response_note || "",
+                                        })
+                                      }
+                                    >
+                                      <MessageSquare size={14} aria-hidden="true" />
+                                      <span>Chat with Freelancer</span>
+                                      {unread > 0 && (
+                                        <span className="ws-chat-unread-pill" aria-label={`${unread} unread messages`}>
+                                          {unread > 99 ? "99+" : unread}
+                                        </span>
+                                      )}
+                                    </button>
+                                  )}
                                   <StatusBadge
                                     label={sel.workflow_status || sel.selection_status}
                                     variant={projectStatusVariant(sel.workflow_status || sel.selection_status)}
@@ -741,14 +868,6 @@ function ClientProjectsContent() {
                                 onAgreed={refreshData}
                                 notify={notify}
                               />
-
-                              <ProjectMessageThread
-                                selectionId={sel.id}
-                                messages={msgs}
-                                getAccessToken={getAccessToken}
-                                onSent={refreshData}
-                                notify={notify}
-                              />
                             </div>
                           );
                         })}
@@ -761,6 +880,20 @@ function ClientProjectsContent() {
           </div>
         )}
       </section>
+      <ProjectChatDrawer
+        open={Boolean(activeChat)}
+        onClose={() => setActiveChat(null)}
+        mode={activeChat?.mode || "selection"}
+        selectionId={activeChat?.selectionId || null}
+        assignmentId={activeChat?.assignmentId || null}
+        projectTitle={activeChat?.projectTitle || "Project Conversation"}
+        partnerName={activeChat?.partnerName || ""}
+        workflowStatus={activeChat?.workflowStatus || ""}
+        acceptanceNote={activeChat?.acceptanceNote || ""}
+        role="client"
+        onUpdated={refreshConversationMeta}
+        notify={notify}
+      />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );

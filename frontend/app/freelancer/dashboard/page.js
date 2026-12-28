@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Compass, Layers, ScanSearch, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { Compass, Layers, MessageSquare, ScanSearch, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import BackendStatusCard from "@/components/dashboard/BackendStatusCard";
@@ -18,6 +18,7 @@ import {
   listSelections,
   saveFreelancerProfile,
 } from "@/lib/api";
+import { canOpenProjectChat } from "@/lib/projectChat";
 
 function FreelancerDashboardContent() {
   const { user, platformProfile, getAccessToken } = useAuth();
@@ -337,6 +338,7 @@ function FreelancerDashboardContent() {
             <ul className="pd-list">
               {selections.map((inv) => {
                 const wf = inv.workflow_status || inv.selection_status;
+                const chatReady = canOpenProjectChat(inv);
                 return (
                   <li key={inv.id} className="pd-list__row">
                     <div>
@@ -346,11 +348,22 @@ function FreelancerDashboardContent() {
                         {inv.shared_deadline ? `Deadline: ${inv.shared_deadline}` : "Deadline: To Be Confirmed"}
                       </span>
                     </div>
-                    <StatusBadge
-                      label={wf}
-                      variant={wf === "COMPLETED" ? "confirmed" : wf === "ACCEPTED" || wf === "WORK_IN_PROGRESS" ? "connected" : "accent"}
-                      className="status-badge--compact"
-                    />
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                      <StatusBadge
+                        label={wf}
+                        variant={wf === "COMPLETED" ? "confirmed" : wf === "ACCEPTED" || wf === "WORK_IN_PROGRESS" ? "connected" : "accent"}
+                        className="status-badge--compact"
+                      />
+                      {chatReady && (
+                        <Link
+                          href={`/freelancer/projects?chat=${encodeURIComponent(inv.id)}`}
+                          className="btn btn--primary btn--sm ws-chat-launch-btn"
+                        >
+                          <MessageSquare size={13} aria-hidden="true" />
+                          <span>Chat</span>
+                        </Link>
+                      )}
+                    </div>
                   </li>
                 );
               })}

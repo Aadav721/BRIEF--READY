@@ -5,12 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
-  Bell,
   Calendar,
   CheckSquare,
   ChevronRight,
   DollarSign,
-  FileText,
   FolderKanban,
   History,
   Layers,
@@ -18,7 +16,6 @@ import {
   Lock,
   LogOut,
   Menu,
-  MessageSquare,
   PanelLeft,
   Plus,
   ScanSearch,
@@ -32,6 +29,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import StatusBadge from "@/components/common/StatusBadge";
+import NotificationBellDropdown from "@/components/collaboration/NotificationBellDropdown";
 import BriefReadyCoPilot from "@/components/copilot/BriefReadyCoPilot";
 import CosmicScene3D from "@/components/visual/CosmicScene3D";
 import CursorGlow from "@/components/visual/CursorGlow";
@@ -41,7 +39,7 @@ import {
 } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspaceUI } from "@/components/providers/WorkspaceUIProvider";
-import { formatUnreadBadge, isRouteActive, matchesNavItem, normalizeRoutePath } from "@/lib/navigation";
+import { matchesNavItem, normalizeRoutePath } from "@/lib/navigation";
 
 const AI_SIDEBAR_LINKS = [
   {
@@ -64,7 +62,6 @@ const CLIENT_SIDEBAR_LINKS = [
   },
   { href: "/client/teams", label: "Find Teams", icon: UsersRound },
   { href: "/client/deliverables", label: "Deliverables & Reviews", icon: CheckSquare },
-  { href: "/client/messages", label: "Messages & Files", icon: MessageSquare },
   { href: "/client/meetings", label: "Meetings", icon: Calendar },
   { href: "/client/reviews", label: "Reviews", icon: Star },
   { href: "/client/history", label: "Project History", icon: History },
@@ -77,9 +74,7 @@ const FREELANCER_SIDEBAR_LINKS = [
   { href: "/freelancer/teams", label: "My Teams", icon: UsersRound },
   { href: "/freelancer/assistant", label: "Project Assistant", icon: ScanSearch },
   { href: "/freelancer/planner", label: "Work Planner", icon: Calendar },
-  { href: "/freelancer/messages", label: "Messages & Files", icon: MessageSquare },
   { href: "/freelancer/meetings", label: "Meetings", icon: Calendar },
-  { href: "/freelancer/notifications", label: "Notifications", icon: Bell },
   { href: "/freelancer/portfolio", label: "Portfolio Builder", icon: FolderKanban },
   { href: "/freelancer/performance", label: "Performance", icon: TrendingUp },
   { href: "/freelancer/reviews", label: "Reviews", icon: Star },
@@ -112,7 +107,6 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
     collapsed,
     toggleCollapsed,
     apiState,
-    unreadCount,
     saveSidebarScrollTop,
     getSidebarScrollTop,
   } = useWorkspaceUI();
@@ -181,14 +175,6 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
 
   const displayName =
     platformProfile?.display_name || user?.user_metadata?.full_name || user?.email || "Authenticated user";
-  const notifHref =
-    accountRole === "client"
-      ? "/client/notifications"
-      : accountRole === "freelancer"
-        ? "/freelancer/notifications"
-        : null;
-  const unreadBadge = formatUnreadBadge(unreadCount);
-  const isNotifActive = notifHref ? isRouteActive(pathname, notifHref) : false;
 
   const renderNavLink = (item) => {
     const { href, label, icon: Icon } = item;
@@ -410,21 +396,8 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
                 <span className="ws-status-pill__text">{badge.label}</span>
               </span>
 
-              {notifHref && (
-                <Link
-                  href={notifHref}
-                  className={`icon-btn ws-notif-link ${isNotifActive ? "is-active" : ""}`}
-                  aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
-                  aria-current={isNotifActive ? "page" : undefined}
-                  title={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
-                >
-                  <Bell size={16} />
-                  {unreadBadge && (
-                    <span className="ws-notif-badge" aria-hidden="true">
-                      {unreadBadge}
-                    </span>
-                  )}
-                </Link>
+              {(accountRole === "client" || accountRole === "freelancer") && (
+                <NotificationBellDropdown accountRole={accountRole} />
               )}
 
               {accountRole === "freelancer" ? (
