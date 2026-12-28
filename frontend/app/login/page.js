@@ -65,6 +65,28 @@ function LoginSelectionContent() {
                 Create Client Account
               </Link>
             </p>
+            <div
+              style={{
+                marginTop: "0.9rem",
+                padding: "0.65rem 0.85rem",
+                borderRadius: "10px",
+                border: "1px solid rgba(255, 255, 255, 0.12)",
+                background: "rgba(10, 14, 28, 0.65)",
+                textAlign: "left",
+                fontFamily: "var(--ws-mono, ui-monospace, SFMono-Regular, Menlo, monospace)",
+                fontSize: "0.74rem",
+                lineHeight: 1.55,
+                color: "rgba(226, 232, 240, 0.9)",
+                wordBreak: "break-all",
+              }}
+              aria-label="Client demo test credentials"
+            >
+              <span style={{ display: "block", fontSize: "0.64rem", letterSpacing: "0.1em", color: "#fbbf24", marginBottom: "0.2rem" }}>
+                TEST ACCOUNT (DEMO ONLY)
+              </span>
+              <div><strong>E-Mail:</strong> example.clientt.001@gmail.com</div>
+              <div><strong>Pass:</strong> CLIENT001</div>
+            </div>
           </article>
 
           <article className="dual-role-card">
@@ -74,8 +96,8 @@ function LoginSelectionContent() {
             </div>
             <h2>Welcome, Freelancer</h2>
             <p>
-              Access your freelancer workspace to manage your professional profile, verify
-              certificates and explore project opportunities.
+              Access your freelancer workspace to manage your professional profile and explore
+              project opportunities.
             </p>
             <Link href="/login/freelancer" className="btn btn--primary btn--full">
               <span>Continue as Freelancer</span>
@@ -87,6 +109,28 @@ function LoginSelectionContent() {
                 Create Freelancer Account
               </Link>
             </p>
+            <div
+              style={{
+                marginTop: "0.9rem",
+                padding: "0.65rem 0.85rem",
+                borderRadius: "10px",
+                border: "1px solid rgba(255, 255, 255, 0.12)",
+                background: "rgba(10, 14, 28, 0.65)",
+                textAlign: "left",
+                fontFamily: "var(--ws-mono, ui-monospace, SFMono-Regular, Menlo, monospace)",
+                fontSize: "0.74rem",
+                lineHeight: 1.55,
+                color: "rgba(226, 232, 240, 0.9)",
+                wordBreak: "break-all",
+              }}
+              aria-label="Freelancer demo test credentials"
+            >
+              <span style={{ display: "block", fontSize: "0.64rem", letterSpacing: "0.1em", color: "#6ef5eb", marginBottom: "0.2rem" }}>
+                TEST ACCOUNT (DEMO ONLY)
+              </span>
+              <div><strong>E-Mail:</strong> example.freelancer.001@gmail.com</div>
+              <div><strong>Pass:</strong> FREELANCER001</div>
+            </div>
           </article>
         </section>
 
