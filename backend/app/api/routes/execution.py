@@ -135,7 +135,7 @@ async def generate_execution_plan(
     current_user: AuthenticatedUser = Depends(get_current_user),
     token: str = Depends(_bearer),
 ) -> dict[str, Any]:
-    """Client-only: convert approved brief into structured milestones, tasks, dependencies & risks."""
+    """Client-only: convert approved brief into structured execution tasks, dependencies & risks."""
     client = _rest(request)
     role = await _get_role(client, current_user, token)
     if role != "client":
@@ -150,13 +150,6 @@ async def generate_execution_plan(
         if not isinstance(proj_rows, list) or not proj_rows:
             raise HTTPException(status_code=404, detail="Project not found.")
         proj = proj_rows[0]
-        ms_rows = await client.request(
-            "GET",
-            "project_milestones",
-            bearer_token=token,
-            params={"project_id": f"eq.{project_id}", "select": "*", "order": "sort_order.asc"},
-        )
-        existing_ms = ms_rows if isinstance(ms_rows, list) else []
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
 
@@ -189,7 +182,6 @@ async def generate_execution_plan(
         ai_out, model_name = await generate_execution_plan_ai(
             request.app.state.settings,
             project=proj,
-            existing_milestones=existing_ms,
             existing_tasks=existing_tasks,
             planning_notes=payload.planning_notes,
         )
@@ -197,26 +189,12 @@ async def generate_execution_plan(
         raise _ai_err(exc) from exc
 
     base_day = date.today()
-    milestones_json = []
-    for idx, m in enumerate(ai_out.milestones[:15]):
-        offset = max(1, min(730, int(m.suggested_days_from_start or (idx + 1) * 7)))
-        milestones_json.append(
-            {
-                "title": m.title[:200],
-                "description": m.description[:2000],
-                "suggested_due_date": (base_day + timedelta(days=offset)).isoformat(),
-                "expected_deliverables": [str(x)[:200] for x in m.expected_deliverables[:15]],
-                "acceptance_criteria": [str(x)[:250] for x in m.acceptance_criteria[:15]],
-                "dependencies": [str(x)[:100] for x in m.dependencies[:10]],
-            }
-        )
-
     plan_payload = {
         "project_id": str(project_id),
         "client_user_id": str(current_user.id),
         "version": next_version,
         "summary": ai_out.summary[:4000],
-        "suggested_milestones": milestones_json,
+        "suggested_milestones": [],
         "missing_tasks": [str(x)[:300] for x in ai_out.missing_tasks[:20]],
         "risk_status": ai_out.risk_status,
         "risk_explanation": ai_out.risk_explanation[:4000],
@@ -236,7 +214,6 @@ async def generate_execution_plan(
                     "task_key": t.task_key[:40],
                     "title": t.title[:200],
                     "description": t.description[:2000],
-                    "milestone_title": t.milestone_title[:200],
                     "priority": t.priority,
                     "status": "NOT_STARTED",
                     "estimated_hours": max(0.5, min(500.0, float(t.estimated_hours or 2.0))),
@@ -382,7 +359,7 @@ async def approve_execution_plan(
     current_user: AuthenticatedUser = Depends(get_current_user),
     token: str = Depends(_bearer),
 ) -> dict[str, Any]:
-    """Client-only: review & approve execution plan; optionally create suggested milestones."""
+    """Client-only: review & approve execution plan."""
     client = _rest(request)
     role = await _get_role(client, current_user, token)
     if role != "client":
@@ -402,58 +379,10 @@ async def approve_execution_plan(
         if not isinstance(rows, list) or not rows:
             raise HTTPException(status_code=404, detail="Execution plan not found.")
         plan = rows[0]
-
-        imported_milestones: list[dict[str, Any]] = []
-        if payload.import_milestones and isinstance(plan.get("suggested_milestones"), list):
-            sel_rows = await client.request(
-                "GET",
-                "project_freelancer_selections",
-                bearer_token=token,
-                params={
-                    "project_id": f"eq.{plan['project_id']}",
-                    "workflow_status": "neq.DECLINED",
-                    "select": "id,freelancer_user_id",
-                    "limit": "1",
-                },
-            )
-            sel = sel_rows[0] if isinstance(sel_rows, list) and sel_rows else None
-            assigned_id = str(payload.assign_freelancer_id) if payload.assign_freelancer_id else (sel.get("freelancer_user_id") if sel else None)
-            existing_ms = await client.request(
-                "GET",
-                "project_milestones",
-                bearer_token=token,
-                params={"project_id": f"eq.{plan['project_id']}", "select": "title"},
-            )
-            existing_titles = {str(m.get("title") or "").strip().lower() for m in (existing_ms if isinstance(existing_ms, list) else [])}
-            for idx, m in enumerate(plan["suggested_milestones"][:15]):
-                title = str(m.get("title") or "").strip()[:200]
-                if not title or title.lower() in existing_titles:
-                    continue
-                ms_body = {
-                    "project_id": plan["project_id"],
-                    "client_user_id": str(current_user.id),
-                    "selection_id": sel.get("id") if sel else None,
-                    "assigned_freelancer_id": assigned_id,
-                    "title": title,
-                    "description": str(m.get("description") or "")[:4000],
-                    "expected_deliverables": m.get("expected_deliverables") or [],
-                    "due_date": m.get("suggested_due_date"),
-                    "sort_order": len(existing_titles) + idx,
-                }
-                created = await client.request(
-                    "POST",
-                    "project_milestones",
-                    bearer_token=token,
-                    json_body=ms_body,
-                    prefer="return=representation",
-                )
-                if isinstance(created, list) and created:
-                    imported_milestones.append(created[0])
-                    existing_titles.add(title.lower())
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
 
-    return {"plan": plan, "imported_milestones": imported_milestones}
+    return {"plan": plan}
 
 
 @router.get("/freelancer/my-tasks")
@@ -512,7 +441,6 @@ async def create_execution_task(
     body = {
         "project_id": str(project_id),
         "client_user_id": str(current_user.id),
-        "milestone_id": str(payload.milestone_id) if payload.milestone_id else None,
         "assigned_freelancer_id": str(payload.assigned_freelancer_id) if payload.assigned_freelancer_id else None,
         "task_key": payload.task_key.strip(),
         "title": payload.title.strip(),
@@ -591,7 +519,6 @@ async def analyze_project_execution_risk(
                 raise HTTPException(status_code=404, detail="Assigned project not found.")
             s = s_rows[0]
             proj = {"id": s["project_id"], "title": s["shared_project_title"], "status": s["workflow_status"], "deadline": s.get("shared_deadline"), "approved_brief_snapshot": s.get("shared_approved_brief")}
-        ms = await client.request("GET", "project_milestones", bearer_token=token, params={"project_id": f"eq.{project_id}", "select": "*"})
         subs = await client.request("GET", "project_submissions", bearer_token=token, params={"project_id": f"eq.{project_id}", "select": "*"})
         logs = await client.request("GET", "project_activity_logs", bearer_token=token, params={"project_id": f"eq.{project_id}", "select": "created_at", "order": "created_at.desc", "limit": "5"})
     except SupabaseRestError as exc:
@@ -606,7 +533,6 @@ async def analyze_project_execution_risk(
 
     baseline = compute_project_health(
         project=proj,
-        milestones=ms if isinstance(ms, list) else [],
         submissions=subs if isinstance(subs, list) else [],
         activity_logs=logs if isinstance(logs, list) else [],
     )
@@ -614,7 +540,6 @@ async def analyze_project_execution_risk(
         ai_out, model_name = await analyze_execution_risk_ai(
             request.app.state.settings,
             project=proj,
-            milestones=ms if isinstance(ms, list) else [],
             tasks=tasks,
             submissions=subs if isinstance(subs, list) else [],
             baseline_health=baseline,

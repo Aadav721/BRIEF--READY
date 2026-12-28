@@ -110,7 +110,6 @@ export function formatBriefAsMarkdown({
   lines.push(valueOrTbc(briefDraft.implementationApproach));
   lines.push("");
 
-  appendBulletSection(lines, "Milestones", briefDraft.milestones);
   appendBulletSection(lines, "Acceptance Criteria", briefDraft.acceptanceCriteria);
   appendBulletSection(lines, "Testing Requirements", briefDraft.testingRequirements);
   appendBulletSection(lines, "Integration Requirements", briefDraft.integrationRequirements);
@@ -240,7 +239,6 @@ export function buildBriefSnapshot({
       technical_requirements: textList(briefDraft.technicalRequirements),
       technical_constraints: textList(briefDraft.technicalConstraints),
       implementation_approach: normalizeEditableValue(briefDraft.implementationApproach).trim(),
-      milestones: textList(briefDraft.milestones),
       acceptance_criteria: textList(briefDraft.acceptanceCriteria),
       testing_requirements: textList(briefDraft.testingRequirements),
       integration_requirements: textList(briefDraft.integrationRequirements),

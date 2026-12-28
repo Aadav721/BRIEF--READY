@@ -151,14 +151,13 @@ async def check_deliverable_with_ai(
     approved_brief: dict[str, Any] | None,
     project_title: str,
     project_description: str,
-    milestone: dict[str, Any] | None,
     submission_title: str,
     submission_summary: str,
     submission_url: str | None,
 ) -> tuple[DeliverableCheckAIOutput, str]:
     system_instruction = (
         "You are BriefReady's AI Deliverable Review Assistant for Clients. Compare the freelancer's "
-        "submitted deliverable summary against the approved project brief and milestone requirements. "
+        "submitted deliverable summary against the approved project brief and requirements. "
         "NEVER claim you technically verified running software or inspected external links/screenshots. "
         "Always identify items requiring manual human inspection. Never issue an approval decision — "
         "only suggest next actions for the human client."
@@ -168,7 +167,6 @@ async def check_deliverable_with_ai(
             "project_title": project_title,
             "project_description": project_description[:4000],
             "approved_brief": approved_brief or {},
-            "milestone": milestone or {},
             "submission": {
                 "title": submission_title,
                 "summary": submission_summary[:4000],
@@ -190,19 +188,17 @@ async def answer_project_question(
     settings: Settings,
     *,
     approved_brief: dict[str, Any],
-    milestones: list[dict[str, Any]],
     question: str,
 ) -> tuple[ProjectAssistantAIOutput, str]:
     system_instruction = (
         "You are BriefReady's AI Project Understanding Assistant for Freelancers. Answer strictly "
-        "using ONLY the provided approved project brief and milestones. Do NOT generate new client "
+        "using ONLY the provided approved project brief. Do NOT generate new client "
         "briefs, do NOT modify approved requirements, and do NOT invent unstated scope. If a detail "
         "is missing from the approved brief, explicitly place it in clarifications_needed."
     )
     prompt = json.dumps(
         {
             "approved_brief": approved_brief,
-            "milestones": milestones[:25],
             "freelancer_question": question[:1200],
         },
         ensure_ascii=False,
@@ -221,7 +217,6 @@ async def suggest_planner_tasks(
     *,
     project_title: str,
     approved_brief: dict[str, Any] | None,
-    milestones: list[dict[str, Any]],
     focus_note: str,
 ) -> tuple[TaskSuggestAIOutput, str]:
     system_instruction = (
@@ -234,7 +229,6 @@ async def suggest_planner_tasks(
         {
             "project_title": project_title,
             "approved_brief": approved_brief or {},
-            "milestones": milestones[:20],
             "focus_note": focus_note[:600],
         },
         ensure_ascii=False,
@@ -364,7 +358,6 @@ def score_opportunity_match(
 def compute_project_health(
     *,
     project: dict[str, Any],
-    milestones: list[dict[str, Any]],
     submissions: list[dict[str, Any]],
     activity_logs: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -403,7 +396,7 @@ def compute_project_health(
                 score -= 35
                 evidence.append(f"Project deadline {dl.isoformat()} passed {abs(days_left)} day(s) ago.")
                 risk_factors.append("Overall project deadline exceeded.")
-                client_actions.append("Discuss a revised deadline or confirm remaining milestone scope.")
+                client_actions.append("Discuss a revised deadline or confirm remaining deliverable scope.")
                 freelancer_actions.append("Prioritize remaining deliverables and send a clear timeline update.")
             elif days_left <= 3:
                 at_risk = True
@@ -414,65 +407,23 @@ def compute_project_health(
         except ValueError:
             pass
 
-    # Check milestones
-    overdue_ms = 0
-    pending_review_ms = 0
-    rev_ms = 0
-    soon_ms = 0
-    for ms in milestones:
-        mst = str(ms.get("status") or "")
-        if mst == "SUBMITTED_FOR_REVIEW":
-            pending_review_ms += 1
-        elif mst == "REVISION_REQUESTED":
-            rev_ms += 1
-        if mst not in ("APPROVED",) and ms.get("due_date"):
-            try:
-                due = date.fromisoformat(str(ms["due_date"])[:10])
-                diff = (due - today).days
-                if diff < 0:
-                    overdue_ms += 1
-                elif diff <= 3:
-                    soon_ms += 1
-            except ValueError:
-                pass
-
-    if overdue_ms > 0:
-        delayed = True
-        score -= min(30, overdue_ms * 15)
-        evidence.append(f"{overdue_ms} milestone(s) past due date without approval.")
-        risk_factors.append("Overdue milestone(s) detected.")
-        freelancer_actions.append("Focus on completing and submitting overdue milestone deliverables.")
-        client_actions.append("Check in on blockers affecting overdue milestone(s).")
-
-    if soon_ms > 0:
+    # Check submissions awaiting review or requiring revisions
+    pending_subs = sum(1 for s in submissions if s.get("status") == "SUBMITTED")
+    if pending_subs > 0:
         at_risk = True
         score -= 10
-        evidence.append(f"{soon_ms} upcoming milestone(s) due within 3 days.")
-        risk_factors.append("Imminent milestone deadline(s).")
-        freelancer_actions.append("Next milestone deadline is approaching — prioritize remaining tasks.")
+        evidence.append(f"{pending_subs} deliverable submission(s) waiting for client review.")
+        risk_factors.append("Pending client review may block downstream tasks.")
+        client_actions.append("Review the submitted deliverable to avoid delays.")
 
-    if pending_review_ms > 0:
-        at_risk = True
-        score -= 10
-        evidence.append(f"{pending_review_ms} milestone(s) waiting in SUBMITTED_FOR_REVIEW.")
-        risk_factors.append("Pending client review may block downstream milestones.")
-        client_actions.append("Milestone review is still pending. Review the submitted deliverable to avoid delays.")
-
-    if rev_ms > 0:
-        at_risk = True
-        score -= 10
-        evidence.append(f"{rev_ms} milestone(s) currently require revisions.")
-        risk_factors.append("Open revision requests pending resubmission.")
-        freelancer_actions.append("Address client revision feedback and resubmit updated work.")
-
-    # Check revision count on project submissions
     rev_subs = sum(1 for s in submissions if s.get("status") == "REVISION_REQUESTED")
-    if rev_subs >= 2:
+    if rev_subs > 0:
         at_risk = True
-        score -= 10
-        evidence.append(f"{rev_subs} deliverable submissions required revisions.")
-        risk_factors.append("Repeated revision cycles suggest unclear acceptance criteria.")
+        score -= 10 if rev_subs == 1 else 15
+        evidence.append(f"{rev_subs} deliverable submission(s) required revisions.")
+        risk_factors.append("Open revision cycles require follow-up or clearer acceptance criteria.")
         client_actions.append("Clarify acceptance criteria or schedule a quick alignment meeting.")
+        freelancer_actions.append("Address client revision feedback and resubmit updated work.")
 
     # Check unanswered clarification items on approved brief
     brief = project.get("approved_brief_snapshot") or {}
@@ -504,17 +455,17 @@ def compute_project_health(
                 pass
 
     if not evidence:
-        evidence.append("No overdue milestones, blockers, or inactivity warnings found.")
+        evidence.append("No overdue deadlines, pending revisions, or inactivity warnings found.")
     if not client_actions:
-        client_actions.append("Continue monitoring milestones and respond promptly to deliverables.")
+        client_actions.append("Continue monitoring execution tasks and respond promptly to deliverables.")
     if not freelancer_actions:
-        freelancer_actions.append("Keep milestone progress updated and flag blockers early.")
+        freelancer_actions.append("Keep task progress updated and flag blockers early.")
 
     health_status = "DELAYED" if delayed else ("AT_RISK" if at_risk else "ON_TRACK")
     score = max(0, min(100, score))
     explanation = (
         f"Rule-based status is {health_status} (score {score}/100) derived strictly from "
-        f"{len(milestones)} milestone(s), {len(submissions)} submission(s), and project deadlines. "
+        f"{len(submissions)} submission(s), activity logs, and project deadlines. "
         "Advisory only — no automatic penalties or status overrides are applied."
     )
     return {

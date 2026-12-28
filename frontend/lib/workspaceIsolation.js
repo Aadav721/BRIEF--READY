@@ -35,7 +35,6 @@ export function isWorkspaceDraftEmpty(state) {
     "dependencies",
     "technicalRequirements",
     "technicalConstraints",
-    "milestones",
     "acceptanceCriteria",
     "testingRequirements",
     "integrationRequirements",

@@ -22,7 +22,6 @@ import {
   MessageSquare,
   PanelLeft,
   Plus,
-  Scale,
   ScanSearch,
   ShieldCheck,
   Sparkles,
@@ -63,11 +62,10 @@ const CLIENT_SIDEBAR_LINKS = [
     icon: Users,
     matchPaths: ["/client/recommendations"],
   },
-  { href: "/client/milestones", label: "Milestones & Reviews", icon: CheckSquare },
+  { href: "/client/deliverables", label: "Deliverables & Reviews", icon: CheckSquare },
   { href: "/client/messages", label: "Messages & Files", icon: MessageSquare },
   { href: "/client/meetings", label: "Meetings", icon: Calendar },
   { href: "/client/reviews", label: "Reviews", icon: Star },
-  { href: "/client/disputes", label: "Disputes", icon: Scale },
   { href: "/client/history", label: "Project History", icon: History },
   { href: "/client/profile", label: "Profile", icon: User },
 ];
@@ -86,7 +84,6 @@ const FREELANCER_SIDEBAR_LINKS = [
   { href: "/freelancer/certificates", label: "Certificates", icon: Award },
   { href: "/freelancer/performance", label: "Performance", icon: TrendingUp },
   { href: "/freelancer/reviews", label: "Reviews", icon: Star },
-  { href: "/freelancer/disputes", label: "Disputes", icon: Scale },
   { href: "/freelancer/history", label: "Project History", icon: History },
   { href: "/freelancer/profile", label: "My Profile", icon: User },
 ];
@@ -137,7 +134,7 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
   const navRef = useRef(null);
 
   // Restore sidebar scroll position synchronously on mount / route changes so clicking
-  // lower menu items (Notifications, Reviews, Disputes, History, Profile) NEVER snaps to top.
+  // lower menu items (Notifications, Reviews, History, Profile) NEVER snaps to top.
   useLayoutEffect(() => {
     const navEl = navRef.current;
     if (!navEl) return;

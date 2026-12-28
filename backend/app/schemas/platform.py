@@ -285,7 +285,6 @@ class ProjectSubmissionInput(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     summary: str = Field(..., min_length=10, max_length=5000)
     deliverable_url: str | None = None
-    milestone_id: UUID | None = None
     previous_submission_id: UUID | None = None
     attachment_ids: list[UUID] = Field(default_factory=list, max_length=10)
 
@@ -335,7 +334,6 @@ TechnicalProposalFieldKey = Literal[
     "technical_constraints",
     "implementation_approach",
     "architecture_decisions",
-    "milestones",
     "acceptance_criteria",
     "testing_requirements",
     "integration_requirements",

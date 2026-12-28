@@ -29,11 +29,10 @@ test("isRouteActive accurately matches every Client and Freelancer sidebar route
     "/client/execution",
     "/client/estimator",
     "/freelancers",
-    "/client/milestones",
+    "/client/deliverables",
     "/client/messages",
     "/client/meetings",
     "/client/reviews",
-    "/client/disputes",
     "/client/history",
     "/client/profile",
   ];
@@ -67,7 +66,6 @@ test("isRouteActive accurately matches every Client and Freelancer sidebar route
     "/freelancer/certificates",
     "/freelancer/performance",
     "/freelancer/reviews",
-    "/freelancer/disputes",
     "/freelancer/history",
     "/freelancer/profile",
   ];
@@ -135,13 +133,16 @@ test("WorkspaceShell, RoleGuard, AuthProvider, and scoped boundaries enforce nav
   assert.ok(clientLinksMatch, "CLIENT_SIDEBAR_LINKS should exist");
   assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/recommendations"|AI Matches & Compare/);
   assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/notifications"|label:\s*"Notifications"/);
+  assert.doesNotMatch(clientLinksMatch[1], /milestone|dispute/i);
+  assert.match(clientLinksMatch[1], /href:\s*"\/client\/deliverables"/);
   assert.match(clientLinksMatch[1], /\/freelancers/);
   assert.match(clientLinksMatch[1], /matchPaths:\s*\["\/client\/recommendations"\]/);
 
-  // Freelancer sidebar keeps its Notifications item untouched.
+  // Freelancer sidebar keeps its Notifications item untouched and excludes milestones/disputes.
   const freelancerLinksMatch = shell.match(/const FREELANCER_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
   assert.ok(freelancerLinksMatch, "FREELANCER_SIDEBAR_LINKS should exist");
   assert.match(freelancerLinksMatch[1], /\/freelancer\/notifications/);
+  assert.doesNotMatch(freelancerLinksMatch[1], /milestone|dispute/i);
 
   // Top-right notification bell renders unread badge and stays linked to notifications route.
   assert.match(shell, /ws-notif-badge/);

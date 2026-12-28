@@ -1,11 +1,10 @@
-"""Phase 5C & Improvement 3: Secure Admin Dispute Review & Certificate Review Console.
+"""Phase 5C & Improvement 3: Secure Admin Certificate Review & Audit Console.
 
 Security guarantees:
 - STRICT authoritative check against `public.profiles.account_role = 'admin'`.
 - Never trusts `user_metadata`.
 - Zero public admin registration endpoints.
 - Logs every sensitive decision to immutable `public.admin_audit_logs`.
-- Internal admin notes (`dispute_internal_notes`) are strictly hidden from clients and freelancers.
 """
 
 from __future__ import annotations
@@ -18,11 +17,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from app.core.auth import AuthenticatedUser, get_current_user
 from app.db.supabase_rest import SupabaseRestClient, SupabaseRestError
-from app.schemas.round3 import (
-    AdminCertDecisionInput,
-    AdminDisputeNoteInput,
-    AdminDisputeUpdateInput,
-)
+from app.schemas.round3 import AdminCertDecisionInput
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -122,19 +117,12 @@ async def get_admin_overview(
     client = _rest(request)
     await _require_admin(client, current_user, token)
     try:
-        disputes = await client.request("GET", "project_disputes", bearer_token=token, params={"select": "id,status"})
         certs = await client.request("GET", "certificates", bearer_token=token, params={"select": "id,verification_status"})
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
 
-    d_list = disputes if isinstance(disputes, list) else []
     c_list = certs if isinstance(certs, list) else []
     return {
-        "disputes": {
-            "total": len(d_list),
-            "open": sum(1 for d in d_list if d.get("status") in ("OPEN", "UNDER_REVIEW", "AWAITING_RESPONSE")),
-            "resolved": sum(1 for d in d_list if d.get("status") in ("RESOLVED", "CLOSED")),
-        },
         "certificates": {
             "total": len(c_list),
             "pending_review": sum(1 for c in c_list if c.get("verification_status") in ("PENDING", "UNVERIFIED")),
@@ -144,138 +132,6 @@ async def get_admin_overview(
         },
         "service_role_configured": client.is_admin_configured,
     }
-
-
-@router.get("/disputes")
-async def admin_list_disputes(
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require_admin(client, current_user, token)
-    try:
-        rows = await client.request("GET", "project_disputes", bearer_token=token, params={"select": "*", "order": "created_at.desc"})
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"disputes": rows if isinstance(rows, list) else []}
-
-
-@router.get("/disputes/{dispute_id}")
-async def admin_get_dispute_detail(
-    dispute_id: UUID,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require_admin(client, current_user, token)
-    try:
-        d_rows = await client.request("GET", "project_disputes", bearer_token=token, params={"id": f"eq.{dispute_id}", "select": "*"})
-        if not isinstance(d_rows, list) or not d_rows:
-            raise HTTPException(status_code=404, detail="Dispute not found.")
-        msgs = await client.request("GET", "dispute_messages", bearer_token=token, params={"dispute_id": f"eq.{dispute_id}", "select": "*", "order": "created_at.asc"})
-        notes = await client.request("GET", "dispute_internal_notes", bearer_token=token, params={"dispute_id": f"eq.{dispute_id}", "select": "*", "order": "created_at.desc"})
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {
-        "dispute": d_rows[0],
-        "messages": msgs if isinstance(msgs, list) else [],
-        "internal_notes": notes if isinstance(notes, list) else [],
-    }
-
-
-@router.patch("/disputes/{dispute_id}")
-async def admin_update_dispute(
-    dispute_id: UUID,
-    payload: AdminDisputeUpdateInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require_admin(client, current_user, token)
-    if payload.status in ("RESOLVED", "CLOSED") and not payload.resolution_note.strip():
-        raise HTTPException(status_code=400, detail="Resolution note is required when resolving or closing a dispute.")
-    try:
-        prev_rows = await client.request("GET", "project_disputes", bearer_token=token, params={"id": f"eq.{dispute_id}", "select": "id,status,resolution_note,resolution_decision"})
-        if not isinstance(prev_rows, list) or not prev_rows:
-            raise HTTPException(status_code=404, detail="Dispute not found.")
-        prev = prev_rows[0]
-
-        patch: dict[str, Any] = {
-            "status": payload.status,
-            "assigned_admin_id": str(current_user.id),
-            "resolution_note": payload.resolution_note.strip(),
-            "resolution_decision": payload.resolution_decision.strip(),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
-        if payload.status in ("RESOLVED", "CLOSED"):
-            patch["resolved_by_admin_id"] = str(current_user.id)
-            patch["resolved_at"] = datetime.now(timezone.utc).isoformat()
-
-        rows = await client.request(
-            "PATCH",
-            "project_disputes",
-            bearer_token=token,
-            params={"id": f"eq.{dispute_id}"},
-            json_body=patch,
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-
-    updated = rows[0] if isinstance(rows, list) and rows else patch
-    await _log_audit(
-        client,
-        token,
-        admin_user_id=current_user.id,
-        action_type="DISPUTE_STATUS_UPDATED",
-        target_table="project_disputes",
-        target_id=str(dispute_id),
-        previous_state={"status": prev.get("status"), "resolution_decision": prev.get("resolution_decision")},
-        new_state={"status": payload.status, "resolution_decision": payload.resolution_decision.strip()},
-        reason=payload.resolution_note.strip(),
-    )
-    return {"dispute": updated}
-
-
-@router.post("/disputes/{dispute_id}/notes", status_code=status.HTTP_201_CREATED)
-async def admin_add_dispute_note(
-    dispute_id: UUID,
-    payload: AdminDisputeNoteInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require_admin(client, current_user, token)
-    try:
-        rows = await client.request(
-            "POST",
-            "dispute_internal_notes",
-            bearer_token=token,
-            json_body={
-                "dispute_id": str(dispute_id),
-                "admin_user_id": str(current_user.id),
-                "note": payload.note.strip(),
-            },
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    await _log_audit(
-        client,
-        token,
-        admin_user_id=current_user.id,
-        action_type="DISPUTE_INTERNAL_NOTE_ADDED",
-        target_table="project_disputes",
-        target_id=str(dispute_id),
-        previous_state={},
-        new_state={"note_added": True},
-        reason="Internal admin note recorded (never visible to client/freelancer).",
-    )
-    return {"note": rows[0] if isinstance(rows, list) and rows else {}}
 
 
 @router.get("/certificates")

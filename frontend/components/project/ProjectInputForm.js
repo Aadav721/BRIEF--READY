@@ -379,7 +379,6 @@ export default function ProjectInputForm() {
       ["Technical Requirements", (briefDraft.technicalRequirements || []).length > 0],
       ["Technical Constraints", (briefDraft.technicalConstraints || []).length > 0],
       ["Implementation Approach", Boolean((briefDraft.implementationApproach || "").trim())],
-      ["Milestones", (briefDraft.milestones || []).length > 0],
       ["Acceptance Criteria", (briefDraft.acceptanceCriteria || []).length > 0],
       ["Testing Requirements", (briefDraft.testingRequirements || []).length > 0],
       ["Integration Requirements", (briefDraft.integrationRequirements || []).length > 0],
@@ -1467,22 +1466,9 @@ export default function ProjectInputForm() {
             </section>
 
             <OptionalListField
-              id="milestones-heading"
-              fieldKey="milestones"
-              label="15. Milestones"
-              placeholder="Optional — can be proposed by Freelancer"
-              items={briefDraft.milestones}
-              optional
-              onAdd={(text, origin) => addBriefListItem("milestones", text, origin)}
-              onRemove={(id) => removeBriefListItem("milestones", id)}
-              onSuggest={handleRequestSuggestion}
-              suggestBusy={suggestBusyKey === "technical:milestones"}
-            />
-
-            <OptionalListField
               id="acceptance-heading"
               fieldKey="acceptance_criteria"
-              label="16. Acceptance Criteria"
+              label="15. Acceptance Criteria"
               placeholder="Optional — can be proposed by Freelancer"
               items={briefDraft.acceptanceCriteria}
               optional
@@ -1495,7 +1481,7 @@ export default function ProjectInputForm() {
             <OptionalListField
               id="testing-reqs-heading"
               fieldKey="testing_requirements"
-              label="17. Testing Requirements"
+              label="16. Testing Requirements"
               placeholder="Optional — can be proposed by Freelancer"
               items={briefDraft.testingRequirements}
               optional
@@ -1508,7 +1494,7 @@ export default function ProjectInputForm() {
             <OptionalListField
               id="integration-reqs-heading"
               fieldKey="integration_requirements"
-              label="18. Integration Requirements"
+              label="17. Integration Requirements"
               placeholder="Optional — can be proposed by Freelancer"
               items={briefDraft.integrationRequirements}
               optional
@@ -1521,7 +1507,7 @@ export default function ProjectInputForm() {
             <OptionalListField
               id="special-reqs-heading"
               fieldKey="special_requirements"
-              label="19. Special Requirements"
+              label="18. Special Requirements"
               placeholder="Optional — can be proposed by Freelancer"
               items={briefDraft.specialRequirements}
               optional

@@ -56,7 +56,7 @@ export const SAMPLE_UNCLEAR_REQUIREMENTS = [
     category: "timeline",
     sourceExcerpt: "quickly",
     description:
-      "No target launch date, MVP cutline, or milestone schedule is attached to “quickly.”",
+      "No target launch date, MVP cutline, or delivery schedule is attached to “quickly.”",
     uncertaintyReason:
       "Needs a concrete deadline or phased launch schedule to assess feasibility and staffing.",
   },
@@ -87,7 +87,7 @@ export const SAMPLE_MISSING_INFORMATION = [
     id: "sample-m-1",
     title: "Expected delivery deadline",
     category: "timeline",
-    description: "No calendar date, launch window, or milestone breakdown was provided.",
+    description: "No calendar date, launch window, or delivery breakdown was provided.",
   },
   {
     id: "sample-m-2",
@@ -139,7 +139,7 @@ export const SAMPLE_CLARIFICATION_QUESTIONS = [
     priority: "HIGH",
     question: "What is the expected delivery deadline?",
     relatedRequirement: "Expected delivery deadline",
-    rationale: "Clarifies what “quickly” means so milestones and MVP scope can be agreed.",
+    rationale: "Clarifies what “quickly” means so delivery tasks and MVP scope can be agreed.",
   },
   {
     id: "sample-q-4",

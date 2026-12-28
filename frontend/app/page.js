@@ -24,7 +24,7 @@ const PORTAL_CARDS = [
     code: "MOD 02",
     badge: "CLIENT PORTAL",
     title: "Cost Estimator",
-    desc: "Explore structured effort, milestone, and planning cost ranges with transparent assumptions.",
+    desc: "Explore structured effort, schedule, and planning cost ranges with transparent assumptions.",
     meta: "PLANNING RANGES",
   },
   {
@@ -48,7 +48,7 @@ const PORTAL_CARDS = [
     code: "MOD 05",
     badge: "FREELANCER",
     title: "Task Planner",
-    desc: "Break approved deliverables into structured implementation steps and track milestone progress.",
+    desc: "Break approved deliverables into structured implementation steps and track task progress.",
     meta: "AI BREAKDOWN",
   },
   {

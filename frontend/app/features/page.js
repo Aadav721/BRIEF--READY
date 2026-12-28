@@ -72,7 +72,7 @@ const FEATURE_GROUPS = [
     icon: CheckSquareIcon,
     tone: "violet",
     tag: "EXECUTION",
-    title: "Milestones & Execution Tasks",
+    title: "Execution Tasks & Deliverables",
     desc: "Track deliverables through submission, feedback, revision requests, and final client approval.",
   },
   {
@@ -86,15 +86,15 @@ const FEATURE_GROUPS = [
     icon: CalendarIcon,
     tone: "violet",
     tag: "COORDINATION",
-    title: "Meetings, Reviews & Dispute Logs",
-    desc: "Keep scheduling, reviews, project history, and dispute records organized inside party-isolated workspaces.",
+    title: "Meetings, Reviews & History",
+    desc: "Keep scheduling, reviews, and project history organized inside party-isolated workspaces.",
   },
   {
     icon: TrendingUpIcon,
     tone: "cyan",
     tag: "HEALTH MONITOR",
     title: "Rule-Based Project Health",
-    desc: "Surface ON TRACK, AT RISK, and DELAYED states from actual milestones, submissions, deadlines, and activity.",
+    desc: "Surface ON TRACK, AT RISK, and DELAYED states from actual submissions, deadlines, and activity.",
   },
   {
     icon: ShieldCheckIcon,

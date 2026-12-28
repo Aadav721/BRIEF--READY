@@ -9,33 +9,26 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { listClientProjects, listProjectSubmissions, listSelections } from "@/lib/api";
 import {
   checkDeliverableWithAI,
-  createMilestone,
   decidePortfolioPermission,
-  deleteMilestoneClient,
   getProjectTimeline,
   listClientPortfolioRequests,
   listDeliverableAIReviews,
-  listProjectMilestones,
-  reviewMilestoneClient,
 } from "@/lib/collabApi";
 import { compareSubmissions, verifyDeliverableComprehensive } from "@/lib/round3Api";
 
-function MilestonesContent() {
+function DeliverablesContent() {
   const { getAccessToken } = useAuth();
   const [projects, setProjects] = useState([]);
   const [selections, setSelections] = useState([]);
   const [projectId, setProjectId] = useState("");
-  const [milestones, setMilestones] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [aiReviews, setAiReviews] = useState([]);
   const [timeline, setTimeline] = useState([]);
   const [portReqs, setPortReqs] = useState([]);
-  const [fbDraft, setFbDraft] = useState({});
   const [checking, setChecking] = useState(null);
   const [verifying, setVerifying] = useState(null);
   const [compareState, setCompareState] = useState({ prevId: "", latestId: "", busy: false, result: null });
   const [toast, setToast] = useState(null);
-  const [form, setForm] = useState({ title: "", description: "", expectedText: "", start_date: "", due_date: "", client_instructions: "" });
 
   const notify = useCallback((type, message) => {
     setToast({ type, message });
@@ -61,12 +54,10 @@ function MilestonesContent() {
     if (!pid) return;
     const token = await getAccessToken();
     if (!token) return;
-    const [mRes, rRes, tRes] = await Promise.all([
-      listProjectMilestones(pid, token),
+    const [rRes, tRes] = await Promise.all([
       listDeliverableAIReviews(pid, token),
       getProjectTimeline(pid, token),
     ]);
-    if (mRes.ok) setMilestones(mRes.data?.milestones || []);
     if (rRes.ok) setAiReviews(rRes.data?.reviews || []);
     if (tRes.ok) setTimeline(tRes.data?.events || []);
     const projSels = selections.filter((s) => s.project_id === pid);
@@ -81,38 +72,6 @@ function MilestonesContent() {
   useEffect(() => { loadProjects(); }, [loadProjects]);
   useEffect(() => { if (projectId) loadDetail(projectId); }, [projectId, loadDetail]);
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    if (!projectId) return;
-    const token = await getAccessToken();
-    if (!token) return;
-    const activeSel = selections.find((s) => s.project_id === projectId && s.workflow_status !== "DECLINED");
-    const res = await createMilestone(projectId, {
-      title: form.title,
-      description: form.description,
-      expected_deliverables: form.expectedText.split("\n").map((x) => x.trim()).filter(Boolean),
-      client_instructions: form.client_instructions,
-      start_date: form.start_date || null,
-      due_date: form.due_date || null,
-      selection_id: activeSel?.id || null,
-      assigned_freelancer_id: activeSel?.freelancer_user_id || null,
-      sort_order: milestones.length,
-    }, token);
-    if (!res.ok) { notify("error", res.error || "Unable to create milestone."); return; }
-    setForm({ title: "", description: "", expectedText: "", start_date: "", due_date: "", client_instructions: "" });
-    notify("success", "Milestone created & logged to timeline.");
-    loadDetail(projectId);
-  };
-
-  const handleReview = async (msId, decision) => {
-    const token = await getAccessToken();
-    if (!token) return;
-    const res = await reviewMilestoneClient(msId, decision, fbDraft[msId] || "", token);
-    if (!res.ok) { notify("error", res.error || "Review failed."); return; }
-    notify("success", `Milestone updated to ${decision}.`);
-    loadDetail(projectId);
-  };
-
   const handleAICheck = async (sub) => {
     setChecking(sub.id);
     try {
@@ -121,7 +80,6 @@ function MilestonesContent() {
       const res = await checkDeliverableWithAI({
         project_id: projectId,
         submission_id: sub.id,
-        milestone_id: sub.milestone_id || null,
         submission_title: sub.title,
         submission_summary: sub.summary,
         submission_url: sub.deliverable_url || null,
@@ -142,7 +100,6 @@ function MilestonesContent() {
       const res = await verifyDeliverableComprehensive({
         project_id: projectId,
         submission_id: sub.id,
-        milestone_id: sub.milestone_id || null,
         submission_title: sub.title,
         submission_summary: sub.summary,
         submission_url: sub.deliverable_url || null,
@@ -191,11 +148,11 @@ function MilestonesContent() {
       <section className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Milestones, AI Deliverable Checker &amp; Timeline</h2>
-            <p className="card-subtitle">Overall project progress recalculates automatically from real milestone states.</p>
+            <h2 className="card-title">AI Deliverable Checker &amp; Project Timeline</h2>
+            <p className="card-subtitle">Verify freelancer submissions against approved briefs, compare revisions, manage portfolio permissions, and review activity history.</p>
           </div>
           {projects.length > 0 && (
-            <select id="ms-project-select" aria-label="Select project" className="select-input" style={{ maxWidth: "280px" }} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <select id="dlv-project-select" aria-label="Select project" className="select-input" style={{ maxWidth: "280px" }} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.title} ({p.progress_percent ?? 0}%)</option>)}
             </select>
           )}
@@ -204,52 +161,6 @@ function MilestonesContent() {
 
       {projectId && (
         <>
-          <section className="card">
-            <h2 className="card-title">Create Milestone</h2>
-            <form onSubmit={handleCreate} className="brief-form-grid" style={{ marginTop: "0.75rem" }}>
-              <div className="form-group"><label className="form-label" htmlFor="ms-title">Title *</label><input id="ms-title" className="text-input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-              <div className="form-group"><label className="form-label" htmlFor="ms-start-date">Start Date</label><input id="ms-start-date" className="text-input" type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
-              <div className="form-group"><label className="form-label" htmlFor="ms-due-date">Due Date</label><input id="ms-due-date" className="text-input" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
-              <div className="form-group"><label className="form-label" htmlFor="ms-deliverables">Expected Deliverables (one per line)</label><textarea id="ms-deliverables" className="text-area" rows={2} value={form.expectedText} onChange={(e) => setForm({ ...form, expectedText: e.target.value })} /></div>
-              <div className="form-group brief-span-full"><label className="form-label" htmlFor="ms-description">Description &amp; Instructions</label><textarea id="ms-description" className="text-area" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-              <div className="brief-span-full"><button type="submit" className="btn btn--primary btn--sm">Add Milestone</button></div>
-            </form>
-          </section>
-
-          <section className="card">
-            <h2 className="card-title">Project Milestones ({milestones.length})</h2>
-            {milestones.length === 0 ? <p className="tbc-line" style={{ marginTop: "0.75rem" }}>No milestones created yet.</p> : (
-              <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>
-                {milestones.map((m) => (
-                  <article key={m.id} className="project-row-card analysis-stack">
-                    <div className="card-header">
-                      <div>
-                        <div className="req-section__title-row">
-                          <strong>{m.title}</strong>
-                          <StatusBadge label={m.status} variant={m.status === "APPROVED" ? "confirmed" : m.status === "SUBMITTED_FOR_REVIEW" ? "connecting" : "neutral"} className="status-badge--compact" />
-                        </div>
-                        <p className="card-subtitle">Due: {m.due_date || "To Be Confirmed"} · Progress: {m.estimated_progress}%</p>
-                      </div>
-                      {m.status === "NOT_STARTED" && (
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { const t = await getAccessToken(); if (t) { await deleteMilestoneClient(m.id, t); loadDetail(projectId); } }}>Delete</button>
-                      )}
-                    </div>
-                    {m.submission_summary && <p className="card-subtitle"><strong>Freelancer submission:</strong> {m.submission_summary}</p>}
-                    {m.status === "SUBMITTED_FOR_REVIEW" && (
-                      <div className="analysis-stack">
-                        <input aria-label={`Review feedback for ${m.title}`} className="text-input" placeholder="Feedback (required if requesting revisions)…" value={fbDraft[m.id] || ""} onChange={(e) => setFbDraft((p) => ({ ...p, [m.id]: e.target.value }))} />
-                        <div className="platform-inline-actions">
-                          <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleReview(m.id, "REVISION_REQUESTED")}>Request Revision</button>
-                          <button type="button" className="btn btn--primary btn--sm" onClick={() => handleReview(m.id, "APPROVED")}>Approve Milestone</button>
-                        </div>
-                      </div>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
           <section className="card">
             <h2 className="card-title">AI Deliverable Checker ({submissions.length} submissions)</h2>
             <p className="card-subtitle">Compares submitted work against the approved brief. AI NEVER automatically approves or rejects deliverables.</p>
@@ -372,14 +283,14 @@ function MilestonesContent() {
   );
 }
 
-export default function ClientMilestonesPage() {
+export default function ClientDeliverablesPage() {
   return (
     <WorkspaceShell
-      title="Milestones, Reviews & Timeline"
-      description="Track milestones, run AI deliverable checks, approve client-work portfolio permissions, and review project activity."
-      breadcrumbs={[{ label: "Client Dashboard", href: "/client/dashboard" }, { label: "Milestones" }]}
+      title="Deliverables, Verification & Timeline"
+      description="Run AI deliverable checks, compare submission revisions, approve client-work portfolio permissions, and review project activity."
+      breadcrumbs={[{ label: "Client Dashboard", href: "/client/dashboard" }, { label: "Deliverables & Verification" }]}
     >
-      <RoleGuard requiredRole="client"><MilestonesContent /></RoleGuard>
+      <RoleGuard requiredRole="client"><DeliverablesContent /></RoleGuard>
     </WorkspaceShell>
   );
 }

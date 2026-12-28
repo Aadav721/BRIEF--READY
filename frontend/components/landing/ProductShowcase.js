@@ -42,7 +42,7 @@ const VIEWS = [
     icon: TrendingUpIcon,
     eyebrow: "AI PROJECT HEALTH",
     title: "Rule-based delivery signals",
-    caption: "Track ON TRACK / AT RISK / DELAYED health computed strictly from real milestones, submissions, deadlines, and activity.",
+    caption: "Track ON TRACK / AT RISK / DELAYED health computed strictly from real submissions, deadlines, and activity.",
   },
 ];
 
@@ -150,7 +150,7 @@ function ShowcaseFrame({ viewId }) {
       <div className="br-mock-health-row">
         <div>
           <span className="br-chip br-chip--cyan">ON TRACK</span>
-          <p>Milestones active, submissions reviewed on time</p>
+          <p>Deliverables active, submissions reviewed on time</p>
         </div>
         <div>
           <span className="br-chip br-chip--amber">AT RISK</span>
@@ -162,7 +162,7 @@ function ShowcaseFrame({ viewId }) {
         </div>
       </div>
       <p className="br-mock-disclaimer">
-        Derived strictly from real workspace milestones, submissions, deadlines, and activity. Advisory only.
+        Derived strictly from real workspace submissions, deadlines, and activity. Advisory only.
       </p>
     </div>
   );

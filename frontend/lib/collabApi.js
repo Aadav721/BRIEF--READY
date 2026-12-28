@@ -1,6 +1,6 @@
 /**
- * Client API helpers for collaboration, AI tools, milestones, chat, files,
- * meetings, notifications, reviews, disputes, portfolio, planner & health monitor.
+ * Client API helpers for collaboration, AI tools, chat, files,
+ * meetings, notifications, reviews, portfolio, planner & health monitor.
  */
 
 import { apiRequest } from "@/lib/api";
@@ -47,20 +47,6 @@ export const saveOpportunity = (projectId, token) =>
   apiRequest(`/api/v1/collab/freelancer/saved-projects/${enc(projectId)}`, { method: "POST", headers: headers(token), timeoutMs: 12000 });
 export const unsaveOpportunity = (projectId, token) =>
   apiRequest(`/api/v1/collab/freelancer/saved-projects/${enc(projectId)}`, { method: "DELETE", headers: headers(token), timeoutMs: 12000 });
-
-// Milestones
-export const listProjectMilestones = (projectId, token) =>
-  apiRequest(`/api/v1/collab/projects/${enc(projectId)}/milestones`, { headers: headers(token), timeoutMs: 12000 });
-export const createMilestone = (projectId, payload, token) =>
-  apiRequest(`/api/v1/collab/client/projects/${enc(projectId)}/milestones`, { method: "POST", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 15000 });
-export const updateMilestoneClient = (milestoneId, payload, token) =>
-  apiRequest(`/api/v1/collab/client/milestones/${enc(milestoneId)}`, { method: "PATCH", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 15000 });
-export const reviewMilestoneClient = (milestoneId, decision, clientFeedback, token) =>
-  apiRequest(`/api/v1/collab/client/milestones/${enc(milestoneId)}/review`, { method: "POST", headers: headers(token, true), body: JSON.stringify({ decision, client_feedback: clientFeedback || "" }), timeoutMs: 15000 });
-export const deleteMilestoneClient = (milestoneId, token) =>
-  apiRequest(`/api/v1/collab/client/milestones/${enc(milestoneId)}`, { method: "DELETE", headers: headers(token), timeoutMs: 12000 });
-export const updateMilestoneFreelancer = (milestoneId, payload, token) =>
-  apiRequest(`/api/v1/collab/freelancer/milestones/${enc(milestoneId)}`, { method: "PATCH", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 15000 });
 
 // Personal Work Planner
 export const listFreelancerTasks = (token) =>
@@ -126,14 +112,6 @@ export const listReviews = (token) =>
   apiRequest("/api/v1/collab/reviews", { headers: headers(token), timeoutMs: 12000 });
 export const submitProjectReview = (selectionId, payload, token) =>
   apiRequest(`/api/v1/collab/selections/${enc(selectionId)}/reviews`, { method: "POST", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 15000 });
-export const listDisputes = (token) =>
-  apiRequest("/api/v1/collab/disputes", { headers: headers(token), timeoutMs: 12000 });
-export const createDispute = (selectionId, payload, token) =>
-  apiRequest(`/api/v1/collab/selections/${enc(selectionId)}/disputes`, { method: "POST", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 15000 });
-export const listDisputeMessages = (disputeId, token) =>
-  apiRequest(`/api/v1/collab/disputes/${enc(disputeId)}/messages`, { headers: headers(token), timeoutMs: 12000 });
-export const addDisputeMessage = (disputeId, payload, token) =>
-  apiRequest(`/api/v1/collab/disputes/${enc(disputeId)}/messages`, { method: "POST", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 12000 });
 export const getProjectHistory = (token) =>
   apiRequest("/api/v1/collab/history", { headers: headers(token), timeoutMs: 15000 });
 export const getHealthOverview = (token) =>

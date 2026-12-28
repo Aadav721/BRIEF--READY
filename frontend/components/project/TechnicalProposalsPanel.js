@@ -14,7 +14,6 @@ const PROPOSAL_FIELDS = [
   { key: "technical_constraints", label: "Technical Constraints" },
   { key: "implementation_approach", label: "Implementation Approach" },
   { key: "architecture_decisions", label: "Architecture Decisions" },
-  { key: "milestones", label: "Milestones" },
   { key: "acceptance_criteria", label: "Acceptance Criteria" },
   { key: "testing_requirements", label: "Testing Requirements" },
   { key: "integration_requirements", label: "Integration Requirements" },
@@ -203,7 +202,7 @@ export default function TechnicalProposalsPanel({
                 minLength={2}
                 maxLength={1200}
                 className="text-area"
-                placeholder="Propose dependencies, architecture, milestones, testing, or integration details..."
+                placeholder="Propose dependencies, architecture, testing, or integration details..."
                 value={proposedText}
                 onChange={(e) => setProposedText(e.target.value)}
               />

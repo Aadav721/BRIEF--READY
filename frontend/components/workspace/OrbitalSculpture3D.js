@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
  *  - "icosahedron" : Client Dashboard hero centerpiece (violet + blue + cyan crystal core)
  *  - "prism"       : Freelancer Dashboard hero centerpiece (nested octahedron + dual gyro rings)
  *  - "neural"      : AI Requirement Analysis & Input Studio (live interconnected nodes reacting to real counts/stage!)
- *  - "helix"       : Project execution & milestones (orbital timeline rings + glowing checkpoints)
+ *  - "helix"       : Project execution & tasks (orbital timeline rings + glowing checkpoints)
  *  - "radar"       : Freelancer Discovery (sweeping orbital talent match sphere)
  */
 

@@ -20,7 +20,6 @@ from app.main import create_app
 from app.schemas.round3 import (
     DeliverableVerificationAIOutput,
     DeliverableVerificationRow,
-    ExecutionMilestoneAIItem,
     ExecutionPlanAIOutput,
     ExecutionTaskAIItem,
     PortfolioEnhanceAIOutput,
@@ -74,7 +73,6 @@ def test_round3_unauthenticated_endpoints_return_401() -> None:
         ("GET", "/api/v1/trust/me"),
         ("GET", f"/api/v1/trust/freelancers/{fake_id}"),
         ("GET", "/api/v1/admin/overview"),
-        ("GET", "/api/v1/admin/disputes"),
         ("GET", "/api/v1/admin/certificates"),
         ("GET", "/api/v1/admin/audit-logs"),
         ("GET", "/api/v1/calendar/status"),
@@ -118,16 +116,13 @@ def test_execution_plan_forbidden_for_freelancer_and_graceful_pre_migration() ->
             return [{"id": uid, "account_role": "client"}]
         if path == "client_projects":
             return [{"id": pid, "client_user_id": uid, "title": "Test App", "description": "Build an app", "approved_brief_snapshot": {"confirmed_requirements": []}}]
-        if path == "project_milestones":
-            return []
         if path in ("execution_plans", "execution_tasks"):
             raise SupabaseRestError("relation \"public.execution_plans\" does not exist", status_code=404)
         return []
 
     fake_ai = ExecutionPlanAIOutput(
         summary="2-week plan",
-        milestones=[ExecutionMilestoneAIItem(title="M1", description="Core", suggested_days_from_start=7, expected_deliverables=["API"], acceptance_criteria=["Tests pass"], dependencies=[])],
-        tasks=[ExecutionTaskAIItem(task_key="T-1", title="Setup", description="Init repo", milestone_title="M1", priority="HIGH", estimated_hours=4, suggested_days_from_start=2, dependencies=[], acceptance_criteria=["CI green"])],
+        tasks=[ExecutionTaskAIItem(task_key="T-1", title="Setup", description="Init repo", priority="HIGH", estimated_hours=4, suggested_days_from_start=2, dependencies=[], acceptance_criteria=["CI green"])],
         missing_tasks=["Deployment checklist TBC"],
         risk_status="AT_RISK",
         risk_explanation="Deadline not specified yet.",
@@ -155,44 +150,27 @@ def test_admin_endpoints_reject_client_and_freelancer() -> None:
 
         with patch("app.db.supabase_rest.SupabaseRestClient.request", new=fake_req):
             assert tc.get("/api/v1/admin/overview", headers=_auth_headers()).status_code == 403
-            assert tc.get("/api/v1/admin/disputes", headers=_auth_headers()).status_code == 403
             assert tc.get("/api/v1/admin/certificates", headers=_auth_headers()).status_code == 403
             assert tc.get("/api/v1/admin/audit-logs", headers=_auth_headers()).status_code == 403
 
 
-def test_admin_dispute_resolution_and_cert_decision_guards() -> None:
+def test_admin_overview_and_cert_decision_guards() -> None:
     admin_id = str(uuid4())
-    dispute_id = str(uuid4())
     cert_id = str(uuid4())
     tc = _client_with_user(_make_settings(with_service_role=False), admin_id)
-    audit_calls: list[dict] = []
 
     async def fake_req(self, method, path, **kwargs):
         if path == "profiles":
             return [{"id": admin_id, "display_name": "Admin", "account_role": "admin"}]
-        if path == "project_disputes" and method == "GET":
-            return [{"id": dispute_id, "status": "OPEN", "resolution_decision": "", "resolution_note": ""}]
-        if path == "project_disputes" and method == "PATCH":
-            return [{"id": dispute_id, **kwargs["json_body"]}]
-        if path == "admin_audit_logs" and method == "POST":
-            audit_calls.append(kwargs["json_body"])
-            return [kwargs["json_body"]]
+        if path == "certificates" and method == "GET":
+            return [{"id": cert_id, "verification_status": "PENDING"}]
         return []
 
     with patch("app.db.supabase_rest.SupabaseRestClient.request", new=fake_req):
-        # Missing resolution_note on RESOLVED -> 400
-        r_bad = tc.patch(f"/api/v1/admin/disputes/{dispute_id}", headers=_auth_headers(), json={"status": "RESOLVED", "resolution_note": ""})
-        assert r_bad.status_code == 400
-
-        # Valid resolution -> 200 + audit log created
-        r_ok = tc.patch(
-            f"/api/v1/admin/disputes/{dispute_id}",
-            headers=_auth_headers(),
-            json={"status": "RESOLVED", "resolution_decision": "Mutual revision", "resolution_note": "Both parties agreed."},
-        )
-        assert r_ok.status_code == 200
-        assert len(audit_calls) == 1
-        assert audit_calls[0]["action_type"] == "DISPUTE_STATUS_UPDATED"
+        r_ov = tc.get("/api/v1/admin/overview", headers=_auth_headers())
+        assert r_ov.status_code == 200
+        assert "disputes" not in r_ov.json()
+        assert r_ov.json()["certificates"]["pending_review"] == 1
 
         # Without service role, manual cert decision must fail honestly with 503
         r_cert = tc.post(

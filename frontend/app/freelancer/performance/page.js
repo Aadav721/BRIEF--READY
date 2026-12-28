@@ -49,13 +49,10 @@ function PerformanceContent() {
             <div className="analysis-report-grid" style={{ marginTop: "0.75rem" }}>
               <div className="report-panel"><h3>Completed Projects</h3><p><strong>{m.completed_projects}</strong></p></div>
               <div className="report-panel"><h3>Active Projects</h3><p><strong>{m.active_projects}</strong></p></div>
-              <div className="report-panel"><h3>Approved Milestones</h3><p><strong>{m.approved_milestones}</strong></p></div>
-              <div className="report-panel"><h3>On-Time Milestones</h3><p><strong>{m.on_time_milestone_percent === null ? "No dated approvals yet" : `${m.on_time_milestone_percent}%`}</strong></p></div>
               <div className="report-panel"><h3>Verified Certificates</h3><p><strong>{m.verified_certificates} / {m.total_certificates}</strong></p></div>
               <div className="report-panel"><h3>Client Review Rating</h3><p><strong>{m.average_rating === null ? "No reviews yet" : `${m.average_rating} / 5 (${m.review_count})`}</strong></p></div>
             </div>
             <ul className="plain-list" style={{ marginTop: "0.75rem" }}>
-              <li>{perf.explanations?.on_time_milestone_percent}</li>
               <li>{perf.explanations?.average_rating}</li>
             </ul>
           </>

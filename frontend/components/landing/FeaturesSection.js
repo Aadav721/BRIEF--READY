@@ -28,7 +28,7 @@ const NODES = [
     tag: "DELIVERY",
     title: "Realtime Collaboration & Trust",
     description:
-      "Milestones, private storage attachments, live chat, meeting scheduling, and manual certificate verification in one unified workspace.",
+      "Execution tasks, private storage attachments, live chat, meeting scheduling, and manual certificate verification in one unified workspace.",
   },
 ];
 

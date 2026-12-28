@@ -43,7 +43,7 @@ export default function ProjectHealthCard({ role }) {
         <div>
           <h2 className="card-title">AI Project Health Monitor</h2>
           <p className="card-subtitle">
-            Rule-based ON TRACK / AT RISK / DELAYED classification derived strictly from real milestones, submissions, deadlines, and activity. Advisory only.
+            Rule-based ON TRACK / AT RISK / DELAYED classification derived strictly from real submissions, deadlines, and activity. Advisory only.
           </p>
         </div>
         <StatusBadge label="Live Monitor" variant="connected" className="status-badge--compact" />
@@ -55,7 +55,7 @@ export default function ProjectHealthCard({ role }) {
         </div>
       ) : items.length === 0 ? (
         <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
-          No active projects to monitor yet. Health alerts appear automatically once projects and milestones exist.
+          No active projects to monitor yet. Health alerts appear automatically once projects are active.
         </p>
       ) : (
         <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>

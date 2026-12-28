@@ -23,8 +23,14 @@ export default function NotificationsCenter() {
     }
     const res = await listNotifications(token);
     if (res.ok) {
-      const nextUnread = res.data?.unread_count ?? 0;
-      setItems(res.data?.notifications || []);
+      const visible = (res.data?.notifications || []).filter((n) => {
+        const cat = String(n.category || "").toLowerCase();
+        const title = String(n.title || "").toLowerCase();
+        const link = String(n.link_path || "").toLowerCase();
+        return !cat.includes("milestone") && !cat.includes("dispute") && !link.includes("/milestones") && !link.includes("/disputes") && !title.includes("milestone") && !title.includes("dispute");
+      });
+      const nextUnread = visible.filter((n) => !n.is_read).length;
+      setItems(visible);
       setUnread(nextUnread);
       setUnreadCount(nextUnread);
     }
@@ -71,7 +77,7 @@ export default function NotificationsCenter() {
       <div className="card-header">
         <div>
           <h2 className="card-title">Notifications ({unread} unread)</h2>
-          <p className="card-subtitle">Invitations, responses, messages, milestones, meetings, approvals, and certificate reminders.</p>
+          <p className="card-subtitle">Invitations, responses, messages, meetings, approvals, and certificate reminders.</p>
         </div>
         {unread > 0 && (
           <button type="button" className="btn btn--secondary btn--sm" onClick={handleReadAll}>Mark All as Read</button>

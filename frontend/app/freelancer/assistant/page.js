@@ -64,7 +64,7 @@ function AssistantContent() {
   return (
     <div className="analysis-stack">
       <div className="notice-box notice-box--info" role="note">
-        <p><strong>Read-Only Assistant:</strong> Answers strictly from client-approved project briefs and assigned milestones. Cannot generate new client briefs or modify requirements.</p>
+        <p><strong>Read-Only Assistant:</strong> Answers strictly from client-approved project briefs. Cannot generate new client briefs or modify requirements.</p>
       </div>
 
       <section className="card analysis-stack">

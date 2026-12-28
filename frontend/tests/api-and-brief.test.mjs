@@ -527,14 +527,14 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
   assert.doesNotMatch(freeProjectsSrc, /href="\/create"|href="\/analysis"|href="\/brief"|href="\/brief-studio"|analyzeProjectRequest/);
   assert.equal(isProtectedWorkspacePath("/freelancer/projects"), true);
 
-  // All new client & freelancer portal routes are protected and strictly role-guarded
-  const clientNewRoutes = ["estimator", "recommendations", "milestones", "messages", "notifications", "meetings", "disputes", "history", "reviews"];
+  // All active client & freelancer portal routes are protected and strictly role-guarded
+  const clientNewRoutes = ["estimator", "recommendations", "deliverables", "messages", "notifications", "meetings", "history", "reviews"];
   for (const r of clientNewRoutes) {
     const src = readFileSync(new URL(`../app/client/${r}/page.js`, import.meta.url), "utf8");
     assert.match(src, /<RoleGuard requiredRole="client">/);
     assert.equal(isProtectedWorkspacePath(`/client/${r}`), true);
   }
-  const freeNewRoutes = ["assistant", "matches", "planner", "portfolio", "performance", "messages", "notifications", "meetings", "disputes", "history", "reviews"];
+  const freeNewRoutes = ["assistant", "matches", "planner", "portfolio", "performance", "messages", "notifications", "meetings", "history", "reviews"];
   for (const r of freeNewRoutes) {
     const src = readFileSync(new URL(`../app/freelancer/${r}/page.js`, import.meta.url), "utf8");
     assert.match(src, /<RoleGuard requiredRole="freelancer">/);
@@ -585,7 +585,6 @@ test("unified Brief Studio completeness, snapshot, and markdown formatting", () 
       technicalConstraints: [],
       implementationApproach: "",
       contentRequirements: [],
-      milestones: [],
       acceptanceCriteria: [],
       testingRequirements: [],
       integrationRequirements: [],
@@ -623,7 +622,6 @@ test("unified Brief Studio completeness, snapshot, and markdown formatting", () 
 
 test("Round 3 admin console protection, role separation, and execution routes", () => {
   assert.equal(isProtectedWorkspacePath("/admin"), true);
-  assert.equal(isProtectedWorkspacePath("/admin/disputes"), true);
 
   const roleGuard = readFileSync(new URL("../components/auth/RoleGuard.js", import.meta.url), "utf8");
   assert.match(roleGuard, /requiredRole === "admin"/);

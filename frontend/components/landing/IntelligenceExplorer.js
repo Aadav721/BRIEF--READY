@@ -46,7 +46,7 @@ const CATEGORIES = [
       {
         title: "Timeline expectation",
         quote: "quickly",
-        detail: "No calendar date or milestone window stated — blocks realistic delivery commitments.",
+        detail: "No calendar date or delivery window stated — blocks realistic delivery commitments.",
       },
       {
         title: "Design direction",
@@ -89,7 +89,7 @@ const CATEGORIES = [
     items: [
       {
         title: "High · Launch window",
-        quote: "What exact date or milestone sequence is required?",
+        quote: "What exact target launch date or phase schedule is required?",
         detail: "Resolves schedule risk before cost estimation and freelancer selection.",
       },
       {

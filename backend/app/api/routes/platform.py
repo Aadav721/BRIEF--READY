@@ -1117,8 +1117,6 @@ async def create_project_submission(
             "summary": payload.summary,
             "deliverable_url": payload.deliverable_url,
         }
-        if payload.milestone_id:
-            submission_body["milestone_id"] = str(payload.milestone_id)
         if payload.previous_submission_id:
             submission_body["previous_submission_id"] = str(payload.previous_submission_id)
         if payload.attachment_ids:

@@ -2,7 +2,7 @@
 - AI-Powered End-to-End Project Execution Intelligence
 - Upgraded AI Deliverable Verification & Revision Comparison
 - Intelligent Trust & Credential Verification + Admin Review
-- Portfolio AI Enhancement & Admin Dispute Governance
+- Portfolio AI Enhancement & Admin Certificate Review Governance
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ ExecutionTaskStatus = Literal["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "COMPLETE
 ExecutionRiskStatus = Literal["ON_TRACK", "AT_RISK", "DELAYED"]
 TaskPriority = Literal["LOW", "MEDIUM", "HIGH"]
 VerificationCheckStatus = Literal["PASS", "NEEDS_REVIEW", "MISSING", "INCOMPLETE"]
-DisputeStatus = Literal["OPEN", "UNDER_REVIEW", "AWAITING_RESPONSE", "RESOLVED", "CLOSED"]
 AdminCertDecision = Literal["VERIFIED", "REJECTED", "UNVERIFIED", "EXPIRED"]
 
 
@@ -37,20 +36,10 @@ def _opt_https(value: str | None) -> str | None:
 # ── Improvement 1: Project Execution Intelligence ────────────────────────────
 
 
-class ExecutionMilestoneAIItem(BaseModel):
-    title: str
-    description: str
-    suggested_days_from_start: int
-    expected_deliverables: list[str]
-    acceptance_criteria: list[str]
-    dependencies: list[str]
-
-
 class ExecutionTaskAIItem(BaseModel):
     task_key: str
     title: str
     description: str
-    milestone_title: str
     priority: TaskPriority
     estimated_hours: float
     suggested_days_from_start: int
@@ -60,7 +49,6 @@ class ExecutionTaskAIItem(BaseModel):
 
 class ExecutionPlanAIOutput(BaseModel):
     summary: str
-    milestones: list[ExecutionMilestoneAIItem]
     tasks: list[ExecutionTaskAIItem]
     missing_tasks: list[str]
     risk_status: ExecutionRiskStatus
@@ -86,7 +74,6 @@ class ExecutionPlanGenerateInput(BaseModel):
 class ApproveExecutionPlanInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    import_milestones: bool = True
     assign_freelancer_id: UUID | None = None
 
 
@@ -96,7 +83,6 @@ class ExecutionTaskCreateInput(BaseModel):
     task_key: str = Field(..., min_length=1, max_length=40)
     title: str = Field(..., min_length=2, max_length=200)
     description: str = Field(default="", max_length=3000)
-    milestone_id: UUID | None = None
     assigned_freelancer_id: UUID | None = None
     acceptance_criteria: list[str] = Field(default_factory=list, max_length=15)
     dependencies: list[str] = Field(default_factory=list, max_length=15)
@@ -147,7 +133,6 @@ class DeliverableVerifyInput(BaseModel):
 
     project_id: UUID
     submission_id: UUID | None = None
-    milestone_id: UUID | None = None
     submission_title: str = Field(..., min_length=2, max_length=200)
     submission_summary: str = Field(..., min_length=10, max_length=6000)
     submission_url: str | None = None
@@ -194,7 +179,7 @@ class PortfolioEnhanceAIOutput(BaseModel):
     grammar_notes: list[str]
 
 
-# ── Improvement 3 & Phase 5C: Admin Certificate & Dispute Governance ─────────
+# ── Improvement 3 & Phase 5C: Admin Certificate Governance ───────────────────
 
 
 class AdminCertDecisionInput(BaseModel):
@@ -208,20 +193,6 @@ class AdminCertDecisionInput(BaseModel):
     @classmethod
     def check_url(cls, v: str | None) -> str | None:
         return _opt_https(v)
-
-
-class AdminDisputeUpdateInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: DisputeStatus
-    resolution_decision: str = Field(default="", max_length=120)
-    resolution_note: str = Field(default="", max_length=3000)
-
-
-class AdminDisputeNoteInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    note: str = Field(..., min_length=2, max_length=4000)
 
 
 # ── Improvement 3: Certificate OCR AI Fallback Output ────────────────────────

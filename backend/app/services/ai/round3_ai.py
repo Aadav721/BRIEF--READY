@@ -43,14 +43,13 @@ async def generate_execution_plan_ai(
     settings: Settings,
     *,
     project: dict[str, Any],
-    existing_milestones: list[dict[str, Any]],
     existing_tasks: list[dict[str, Any]],
     planning_notes: str,
 ) -> tuple[ExecutionPlanAIOutput, str]:
     system_instruction = (
         "You are BriefReady's Project Execution Intelligence Architect. Convert ONLY the approved "
-        "project brief and real project context into a practical execution plan with milestones, "
-        "actionable tasks, task dependencies (referencing task_key values), realistic "
+        "project brief and real project context into a practical execution plan with actionable tasks, "
+        "task dependencies (referencing task_key values), realistic "
         "suggested_days_from_start offsets, and measurable acceptance criteria. "
         "RULES: NEVER invent completed tasks. NEVER claim existing deadlines were changed. "
         "Clearly identify missing tasks or ambiguities from the approved brief. "
@@ -65,10 +64,6 @@ async def generate_execution_plan_ai(
             "estimated_duration_days": project.get("estimated_duration_days"),
             "required_skills": project.get("required_skills") or [],
             "approved_brief": project.get("approved_brief_snapshot") or project.get("brief_snapshot") or {},
-            "existing_milestones": [
-                {"title": m.get("title"), "status": m.get("status"), "due_date": m.get("due_date")}
-                for m in existing_milestones[:20]
-            ],
             "existing_tasks": [
                 {"task_key": t.get("task_key"), "title": t.get("title"), "status": t.get("status")}
                 for t in existing_tasks[:40]
@@ -90,14 +85,13 @@ async def analyze_execution_risk_ai(
     settings: Settings,
     *,
     project: dict[str, Any],
-    milestones: list[dict[str, Any]],
     tasks: list[dict[str, Any]],
     submissions: list[dict[str, Any]],
     baseline_health: dict[str, Any],
 ) -> tuple[ExecutionRiskAIOutput, str]:
     system_instruction = (
         "You are BriefReady's Evidence-Based Project Risk Advisor. Analyze ONLY actual project, "
-        "milestone, task, and submission records provided below. Explain clearly why the project "
+        "task, and submission records provided below. Explain clearly why the project "
         "is ON_TRACK, AT_RISK, or DELAYED. Suggest actionable delay-resolution steps for both "
         "client and freelancer. NEVER invent completed tasks, NEVER change deadlines, and NEVER "
         "penalize users automatically."
@@ -108,15 +102,6 @@ async def analyze_execution_risk_ai(
             "project_status": project.get("status"),
             "project_deadline": project.get("deadline"),
             "deterministic_baseline": baseline_health,
-            "milestones": [
-                {
-                    "title": m.get("title"),
-                    "status": m.get("status"),
-                    "due_date": m.get("due_date"),
-                    "estimated_progress": m.get("estimated_progress"),
-                }
-                for m in milestones[:25]
-            ],
             "tasks": [
                 {
                     "task_key": t.get("task_key"),
@@ -151,7 +136,6 @@ async def verify_deliverable_comprehensive_ai(
     approved_brief: dict[str, Any] | None,
     project_title: str,
     project_description: str,
-    milestone: dict[str, Any] | None,
     submission_title: str,
     submission_summary: str,
     submission_url: str | None,
@@ -160,20 +144,19 @@ async def verify_deliverable_comprehensive_ai(
     system_instruction = (
         "You are BriefReady's Deliverable Verification Engine (ASSISTIVE ONLY). Compare the "
         "submitted work and extracted document text STRICTLY against the approved project brief "
-        "and milestone acceptance criteria. Assign each requirement exactly one status: "
+        "and acceptance criteria. Assign each requirement exactly one status: "
         "PASS (clear textual evidence provided in submission/attachment — still requires human verification), "
         "NEEDS_REVIEW (mentioned or linked externally, cannot be confirmed from text alone), "
         "MISSING (not addressed at all), or INCOMPLETE (partially addressed). "
         "RULES: NEVER fabricate evidence. Quote actual attachment/submission excerpts when present. "
         "NEVER claim running software or external URLs were tested. NEVER approve or reject deliverables. "
-        "Detect inconsistencies between brief, milestone criteria, and submission."
+        "Detect inconsistencies between brief, acceptance criteria, and submission."
     )
     prompt = json.dumps(
         {
             "project_title": project_title,
             "project_description": project_description[:3500],
             "approved_brief": approved_brief or {},
-            "milestone": milestone or {},
             "submission": {
                 "title": submission_title,
                 "summary": submission_summary[:5000],

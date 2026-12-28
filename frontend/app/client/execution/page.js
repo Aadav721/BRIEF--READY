@@ -103,9 +103,9 @@ function ClientExecutionContent() {
     try {
       const token = await getAccessToken();
       if (!token) return;
-      const res = await approveExecutionPlan(planId, { import_milestones: true }, token);
+      const res = await approveExecutionPlan(planId, {}, token);
       if (!res.ok) { notify("error", res.error || "Approval failed."); return; }
-      notify("success", `Execution plan approved (${res.data?.imported_milestones?.length || 0} milestone(s) imported).`);
+      notify("success", "Execution plan approved.");
       await loadPlan(projectId);
     } finally {
       setBusy("");
@@ -165,13 +165,13 @@ function ClientExecutionContent() {
         <div>
           <span className="wsc-eyebrow">
             <span className="wsc-eyebrow__dot" aria-hidden="true" />
-            Execution Helix · Milestones &amp; Risk
+            Execution Helix · Tasks &amp; Risk
           </span>
           <h2 className="wsc-hero__title">
             Orchestrate <em>{activeTasks.length}</em> execution task{activeTasks.length === 1 ? "" : "s"}
           </h2>
           <p className="wsc-hero__copy">
-            Convert approved briefs into sequenced milestones, task dependencies, acceptance
+            Convert approved briefs into sequenced tasks, dependencies, acceptance
             criteria, and evidence-based risk recommendations.
           </p>
         </div>
@@ -182,7 +182,7 @@ function ClientExecutionContent() {
         <div className="card-header">
           <div>
             <h2 className="card-title">AI Project Execution Intelligence</h2>
-            <p className="card-subtitle">Convert approved briefs into milestones, task dependencies, acceptance criteria, and evidence-based risk recommendations. AI never invents completed work or modifies deadlines.</p>
+            <p className="card-subtitle">Convert approved briefs into task plans, dependencies, acceptance criteria, and evidence-based risk recommendations. AI never invents completed work or modifies deadlines.</p>
           </div>
           {projects.length > 0 && (
             <select aria-label="Select project" className="select-input" style={{ maxWidth: "280px" }} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -241,8 +241,8 @@ function ClientExecutionContent() {
               <p className="card-subtitle">{activePlan.summary}</p>
             </div>
             {activePlan.id && !activePlan.client_approved && (
-              <button type="button" className="btn btn--primary btn--sm" disabled={busy === "approve"} onClick={() => handleApprove(activePlan.id)}>
-                {busy === "approve" ? "Approving…" : "Approve & Import Milestones"}
+                <button type="button" className="btn btn--primary btn--sm" disabled={busy === "approve"} onClick={() => handleApprove(activePlan.id)}>
+                {busy === "approve" ? "Approving…" : "Approve Execution Plan"}
               </button>
             )}
           </div>
@@ -259,23 +259,6 @@ function ClientExecutionContent() {
           {planState?.dependency_warnings?.length > 0 && (
             <div className="notice-box notice-box--error">
               <p><strong>Dependency Warnings:</strong> {planState.dependency_warnings.join(" · ")}</p>
-            </div>
-          )}
-
-          {activePlan.suggested_milestones?.length > 0 && (
-            <div className="project-subblock">
-              <strong>Planned Milestones ({activePlan.suggested_milestones.length})</strong>
-              <ul className="brief-item-list" style={{ marginTop: "0.5rem" }}>
-                {activePlan.suggested_milestones.map((m, idx) => (
-                  <li key={idx} className="brief-item-row">
-                    <div>
-                      <strong>{m.title}</strong>
-                      <p className="card-subtitle">{m.description}</p>
-                      <p className="card-subtitle">Suggested due: {m.suggested_due_date || "TBC"}{m.acceptance_criteria?.length ? ` · Criteria: ${m.acceptance_criteria.join("; ")}` : ""}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
         </section>
@@ -339,7 +322,7 @@ export default function ClientExecutionPage() {
   return (
     <WorkspaceShell
       title="Execution Plans & Intelligence"
-      description="Convert approved briefs into milestones, task dependencies, acceptance criteria, and evidence-based project risk analysis."
+      description="Convert approved briefs into execution tasks, dependencies, acceptance criteria, and evidence-based project risk analysis."
       breadcrumbs={[{ label: "Client Dashboard", href: "/client/dashboard" }, { label: "Execution Plans" }]}
     >
       <RoleGuard requiredRole="client"><ClientExecutionContent /></RoleGuard>

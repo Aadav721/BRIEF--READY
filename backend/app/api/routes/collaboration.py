@@ -20,16 +20,10 @@ from app.schemas.collaboration import (
     CertificateReminderUpdateInput,
     CostEstimateInput,
     DeliverableCheckInput,
-    DisputeInput,
-    DisputeMessageInput,
     FreelancerTaskInput,
     FreelancerTaskUpdateInput,
     MeetingInput,
     MeetingUpdateInput,
-    MilestoneClientUpdateInput,
-    MilestoneFreelancerUpdateInput,
-    MilestoneInput,
-    MilestoneReviewInput,
     PortfolioPermissionInput,
     PortfolioShowcaseInput,
     PortfolioShowcaseUpdateInput,
@@ -185,7 +179,7 @@ async def create_cost_estimate(
         "estimated_hours_max": out.estimated_hours_max,
         "complexity": out.complexity,
         "required_skills": out.required_skills[:30],
-        "suggested_milestones": [m.model_dump() for m in out.suggested_milestones[:15]],
+        "suggested_milestones": [],
         "suggested_deliverables": out.suggested_deliverables[:25],
         "cost_factors": out.cost_factors[:15],
         "assumptions": out.assumptions[:15],
@@ -252,15 +246,6 @@ async def ai_check_deliverable(
         if not isinstance(proj_rows, list) or not proj_rows:
             raise HTTPException(status_code=404, detail="Project not found.")
         proj = proj_rows[0]
-        ms_data = None
-        if payload.milestone_id:
-            ms_rows = await client.request(
-                "GET",
-                "project_milestones",
-                bearer_token=token,
-                params={"id": f"eq.{payload.milestone_id}", "project_id": f"eq.{payload.project_id}", "select": "*"},
-            )
-            ms_data = ms_rows[0] if isinstance(ms_rows, list) and ms_rows else None
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
 
@@ -270,7 +255,6 @@ async def ai_check_deliverable(
             approved_brief=proj.get("approved_brief_snapshot") or proj.get("brief_snapshot"),
             project_title=proj.get("title") or "",
             project_description=proj.get("description") or "",
-            milestone=ms_data,
             submission_title=payload.submission_title,
             submission_summary=payload.submission_summary,
             submission_url=payload.submission_url,
@@ -281,7 +265,6 @@ async def ai_check_deliverable(
     record = {
         "project_id": str(payload.project_id),
         "submission_id": str(payload.submission_id) if payload.submission_id else None,
-        "milestone_id": str(payload.milestone_id) if payload.milestone_id else None,
         "client_user_id": str(current_user.id),
         "summary": out.summary[:2000],
         "requirement_checks": [r.model_dump() for r in out.requirement_checks[:30]],
@@ -360,7 +343,7 @@ async def ai_verify_deliverable_comprehensive(
     current_user: AuthenticatedUser = Depends(get_current_user),
     token: str = Depends(_bearer),
 ) -> dict[str, Any]:
-    """Improvement 2: comprehensive deliverable verification using brief + milestone + private attachment text."""
+    """Improvement 2: comprehensive deliverable verification using brief + private attachment text."""
     client = _rest(request)
     await _require(client, current_user, token, "client")
     try:
@@ -373,15 +356,6 @@ async def ai_verify_deliverable_comprehensive(
         if not isinstance(proj_rows, list) or not proj_rows:
             raise HTTPException(status_code=404, detail="Project not found.")
         proj = proj_rows[0]
-        ms_data = None
-        if payload.milestone_id:
-            ms_rows = await client.request(
-                "GET",
-                "project_milestones",
-                bearer_token=token,
-                params={"id": f"eq.{payload.milestone_id}", "project_id": f"eq.{payload.project_id}", "select": "*"},
-            )
-            ms_data = ms_rows[0] if isinstance(ms_rows, list) and ms_rows else None
 
         evidence_sources: list[dict[str, str]] = []
         if payload.attachment_ids:
@@ -421,7 +395,6 @@ async def ai_verify_deliverable_comprehensive(
             approved_brief=proj.get("approved_brief_snapshot") or proj.get("brief_snapshot"),
             project_title=proj.get("title") or "",
             project_description=proj.get("description") or "",
-            milestone=ms_data,
             submission_title=payload.submission_title,
             submission_summary=payload.submission_summary,
             submission_url=payload.submission_url,
@@ -433,7 +406,6 @@ async def ai_verify_deliverable_comprehensive(
     base_record: dict[str, Any] = {
         "project_id": str(payload.project_id),
         "submission_id": str(payload.submission_id) if payload.submission_id else None,
-        "milestone_id": str(payload.milestone_id) if payload.milestone_id else None,
         "client_user_id": str(current_user.id),
         "summary": out.summary[:2000],
         "requirement_checks": [r.model_dump() for r in out.requirement_checks[:30]],
@@ -584,7 +556,6 @@ async def freelancer_project_assistant(
     client = _rest(request)
     await _require(client, current_user, token, "freelancer")
     approved_brief = None
-    milestones: list[dict[str, Any]] = []
     try:
         sel_rows = await client.request(
             "GET",
@@ -603,13 +574,6 @@ async def freelancer_project_assistant(
                 "project_summary": s.get("shared_project_summary"),
                 "required_skills": s.get("shared_required_skills") or [],
             }
-            ms_rows = await client.request(
-                "GET",
-                "project_milestones",
-                bearer_token=token,
-                params={"project_id": f"eq.{payload.project_id}", "select": "title,description,expected_deliverables,due_date,status"},
-            )
-            milestones = ms_rows if isinstance(ms_rows, list) else []
         else:
             opp_rows = await client.request(
                 "GET",
@@ -633,7 +597,6 @@ async def freelancer_project_assistant(
         out, model_name = await answer_project_question(
             request.app.state.settings,
             approved_brief=approved_brief,
-            milestones=milestones,
             question=payload.question,
         )
     except Exception as exc:
@@ -668,12 +631,6 @@ async def freelancer_suggest_tasks(
         if not isinstance(sel_rows, list) or not sel_rows:
             raise HTTPException(status_code=404, detail="Assigned project not found.")
         sel = sel_rows[0]
-        ms_rows = await client.request(
-            "GET",
-            "project_milestones",
-            bearer_token=token,
-            params={"project_id": f"eq.{sel['project_id']}", "select": "title,description,due_date,status"},
-        )
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
 
@@ -682,7 +639,6 @@ async def freelancer_suggest_tasks(
             request.app.state.settings,
             project_title=sel.get("shared_project_title") or "",
             approved_brief=sel.get("shared_approved_brief"),
-            milestones=ms_rows if isinstance(ms_rows, list) else [],
             focus_note=payload.focus_note,
         )
     except Exception as exc:
@@ -750,171 +706,6 @@ async def recommend_freelancers_for_project(
 
     recs.sort(key=lambda item: item["compatibility_score"], reverse=True)
     return {"project_id": str(project_id), "recommendations": recs}
-
-
-# ── Milestones ───────────────────────────────────────────────────────────────
-
-
-@router.get("/projects/{project_id}/milestones")
-async def list_project_milestones(
-    project_id: UUID,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    try:
-        rows = await client.request(
-            "GET",
-            "project_milestones",
-            bearer_token=token,
-            params={"project_id": f"eq.{project_id}", "select": "*", "order": "sort_order.asc,created_at.asc"},
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"milestones": rows if isinstance(rows, list) else []}
-
-
-@router.post("/client/projects/{project_id}/milestones", status_code=status.HTTP_201_CREATED)
-async def create_milestone(
-    project_id: UUID,
-    payload: MilestoneInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require(client, current_user, token, "client")
-    body = {
-        "project_id": str(project_id),
-        "client_user_id": str(current_user.id),
-        "selection_id": str(payload.selection_id) if payload.selection_id else None,
-        "assigned_freelancer_id": str(payload.assigned_freelancer_id) if payload.assigned_freelancer_id else None,
-        "title": payload.title.strip(),
-        "description": payload.description.strip(),
-        "expected_deliverables": payload.expected_deliverables,
-        "client_instructions": payload.client_instructions.strip(),
-        "start_date": payload.start_date.isoformat() if payload.start_date else None,
-        "due_date": payload.due_date.isoformat() if payload.due_date else None,
-        "sort_order": payload.sort_order,
-    }
-    try:
-        rows = await client.request("POST", "project_milestones", bearer_token=token, json_body=body, prefer="return=representation")
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"milestone": rows[0] if isinstance(rows, list) and rows else body}
-
-
-@router.patch("/client/milestones/{milestone_id}")
-async def update_milestone_client(
-    milestone_id: UUID,
-    payload: MilestoneClientUpdateInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require(client, current_user, token, "client")
-    updates = payload.model_dump(mode="json", exclude_none=True)
-    if not updates:
-        raise HTTPException(status_code=400, detail="No fields to update.")
-    try:
-        rows = await client.request(
-            "PATCH",
-            "project_milestones",
-            bearer_token=token,
-            params={"id": f"eq.{milestone_id}", "client_user_id": f"eq.{current_user.id}"},
-            json_body=updates,
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    if not isinstance(rows, list) or not rows:
-        raise HTTPException(status_code=404, detail="Milestone not found.")
-    return {"milestone": rows[0]}
-
-
-@router.post("/client/milestones/{milestone_id}/review")
-async def review_milestone_client(
-    milestone_id: UUID,
-    payload: MilestoneReviewInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require(client, current_user, token, "client")
-    if payload.decision == "REVISION_REQUESTED" and not payload.client_feedback.strip():
-        raise HTTPException(status_code=400, detail="Feedback is required when requesting revisions.")
-    try:
-        rows = await client.request(
-            "PATCH",
-            "project_milestones",
-            bearer_token=token,
-            params={"id": f"eq.{milestone_id}", "client_user_id": f"eq.{current_user.id}"},
-            json_body={"status": payload.decision, "client_feedback": payload.client_feedback.strip()},
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    if not isinstance(rows, list) or not rows:
-        raise HTTPException(status_code=404, detail="Milestone not found.")
-    return {"milestone": rows[0]}
-
-
-@router.delete("/client/milestones/{milestone_id}")
-async def delete_milestone_client(
-    milestone_id: UUID,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require(client, current_user, token, "client")
-    try:
-        await client.request(
-            "DELETE",
-            "project_milestones",
-            bearer_token=token,
-            params={"id": f"eq.{milestone_id}", "client_user_id": f"eq.{current_user.id}"},
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"deleted": True}
-
-
-@router.patch("/freelancer/milestones/{milestone_id}")
-async def update_milestone_freelancer(
-    milestone_id: UUID,
-    payload: MilestoneFreelancerUpdateInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    await _require(client, current_user, token, "freelancer")
-    body: dict[str, Any] = {
-        "status": payload.status,
-        "estimated_progress": 100 if payload.status == "SUBMITTED_FOR_REVIEW" else min(99, payload.estimated_progress),
-    }
-    if payload.submission_summary.strip():
-        body["submission_summary"] = payload.submission_summary.strip()
-    if payload.submission_url is not None:
-        body["submission_url"] = payload.submission_url
-    try:
-        rows = await client.request(
-            "PATCH",
-            "project_milestones",
-            bearer_token=token,
-            params={"id": f"eq.{milestone_id}", "assigned_freelancer_id": f"eq.{current_user.id}"},
-            json_body=body,
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    if not isinstance(rows, list) or not rows:
-        raise HTTPException(status_code=404, detail="Assigned milestone not found.")
-    return {"milestone": rows[0]}
 
 
 # ── Freelancer Smart Project Matching & Saved Projects ───────────────────────
@@ -1068,7 +859,6 @@ async def create_freelancer_task(
     body = {
         "freelancer_user_id": str(current_user.id),
         "selection_id": str(payload.selection_id) if payload.selection_id else None,
-        "milestone_id": str(payload.milestone_id) if payload.milestone_id else None,
         "title": payload.title.strip(),
         "notes": payload.notes.strip(),
         "priority": payload.priority,
@@ -1353,7 +1143,6 @@ async def get_freelancer_performance(
     await _require(client, current_user, token, "freelancer")
     try:
         sels = await client.request("GET", "project_freelancer_selections", bearer_token=token, params={"freelancer_user_id": f"eq.{current_user.id}", "select": "id,workflow_status"})
-        milestones = await client.request("GET", "project_milestones", bearer_token=token, params={"assigned_freelancer_id": f"eq.{current_user.id}", "select": "status,due_date,approved_at"})
         subs = await client.request("GET", "project_submissions", bearer_token=token, params={"freelancer_user_id": f"eq.{current_user.id}", "select": "status"})
         reviews = await client.request("GET", "project_reviews", bearer_token=token, params={"reviewee_user_id": f"eq.{current_user.id}", "reviewer_role": "eq.client", "select": "rating,comment,created_at"})
         certs = await client.request("GET", "certificates", bearer_token=token, params={"freelancer_user_id": f"eq.{current_user.id}", "select": "verification_status"})
@@ -1362,15 +1151,11 @@ async def get_freelancer_performance(
         raise _http_err(exc) from exc
 
     s_list = sels if isinstance(sels, list) else []
-    m_list = milestones if isinstance(milestones, list) else []
     sub_list = subs if isinstance(subs, list) else []
     r_list = reviews if isinstance(reviews, list) else []
     c_list = certs if isinstance(certs, list) else []
     p_list = portfolio if isinstance(portfolio, list) else []
 
-    approved_ms = [m for m in m_list if m.get("status") == "APPROVED"]
-    with_due = [m for m in approved_ms if m.get("due_date") and m.get("approved_at")]
-    on_time = sum(1 for m in with_due if str(m["approved_at"])[:10] <= str(m["due_date"])[:10])
     avg_rating = round(sum(int(r["rating"]) for r in r_list) / len(r_list), 2) if len(r_list) >= 1 else None
 
     return {
@@ -1378,8 +1163,6 @@ async def get_freelancer_performance(
             "completed_projects": sum(1 for s in s_list if s.get("workflow_status") == "COMPLETED"),
             "active_projects": sum(1 for s in s_list if s.get("workflow_status") in ("ACCEPTED", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW", "REVISION_REQUESTED")),
             "pending_invitations": sum(1 for s in s_list if s.get("workflow_status") == "INVITED"),
-            "approved_milestones": len(approved_ms),
-            "on_time_milestone_percent": round(100 * on_time / len(with_due)) if with_due else None,
             "revision_requests": sum(1 for s in sub_list if s.get("status") == "REVISION_REQUESTED"),
             "verified_certificates": sum(1 for c in c_list if c.get("verification_status") == "VERIFIED"),
             "total_certificates": len(c_list),
@@ -1389,7 +1172,6 @@ async def get_freelancer_performance(
             "reviews": r_list,
         },
         "explanations": {
-            "on_time_milestone_percent": "Calculated only from approved milestones that have a due_date (approved_at <= due_date).",
             "average_rating": "Mean of verified client reviews on completed projects. Shown as unavailable when no reviews exist.",
         },
     }
@@ -1548,7 +1330,7 @@ async def download_selection_attachment(
     return {"signed_url": signed, "expires_in_seconds": 60, "filename": rows[0]["original_filename"]}
 
 
-# ── Timeline, Notifications, Meetings, Reviews, Disputes, History, Health ────
+# ── Timeline, Notifications, Meetings, Reviews, History, Health ──────────────
 
 
 @router.get("/projects/{project_id}/timeline")
@@ -1566,6 +1348,17 @@ async def get_project_timeline(
     return {"events": rows if isinstance(rows, list) else []}
 
 
+def _is_removed_notification(item: dict[str, Any]) -> bool:
+    category = str(item.get("category") or "").lower()
+    title = str(item.get("title") or "").lower()
+    link_path = str(item.get("link_path") or "").lower()
+    if "milestone" in category or "dispute" in category:
+        return True
+    if "/milestones" in link_path or "/disputes" in link_path:
+        return True
+    return "milestone" in title or "dispute" in title
+
+
 @router.get("/notifications")
 async def list_notifications(
     request: Request,
@@ -1577,7 +1370,7 @@ async def list_notifications(
         rows = await client.request("GET", "notifications", bearer_token=token, params={"user_id": f"eq.{current_user.id}", "select": "*", "order": "created_at.desc", "limit": "100"})
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
-    items = rows if isinstance(rows, list) else []
+    items = [n for n in (rows if isinstance(rows, list) else []) if not _is_removed_notification(n)]
     return {"notifications": items, "unread_count": sum(1 for n in items if not n.get("is_read"))}
 
 
@@ -1733,102 +1526,6 @@ async def submit_project_review(
     return {"review": rows[0] if isinstance(rows, list) and rows else {}}
 
 
-@router.get("/disputes")
-async def list_disputes(
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    try:
-        rows = await client.request("GET", "project_disputes", bearer_token=token, params={"select": "*", "order": "created_at.desc"})
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {
-        "disputes": rows if isinstance(rows, list) else [],
-        "resolution_notice": "Disputes cannot be resolved unilaterally by clients or freelancers; an authorized platform reviewer is required.",
-    }
-
-
-@router.post("/selections/{selection_id}/disputes", status_code=status.HTTP_201_CREATED)
-async def create_dispute(
-    selection_id: UUID,
-    payload: DisputeInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    role = await _get_role(client, current_user, token)
-    try:
-        sel_rows = await client.request("GET", "project_freelancer_selections", bearer_token=token, params={"id": f"eq.{selection_id}", "select": "id,project_id"})
-        if not isinstance(sel_rows, list) or not sel_rows:
-            raise HTTPException(status_code=404, detail="Project collaboration not found.")
-        rows = await client.request(
-            "POST",
-            "project_disputes",
-            bearer_token=token,
-            json_body={
-                "project_id": sel_rows[0]["project_id"],
-                "selection_id": str(selection_id),
-                "milestone_id": str(payload.milestone_id) if payload.milestone_id else None,
-                "opened_by_user_id": str(current_user.id),
-                "opened_by_role": role,
-                "category": payload.category,
-                "description": payload.description.strip(),
-                "evidence_links": payload.evidence_links,
-            },
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"dispute": rows[0] if isinstance(rows, list) and rows else {}}
-
-
-@router.get("/disputes/{dispute_id}/messages")
-async def list_dispute_messages(
-    dispute_id: UUID,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    try:
-        rows = await client.request("GET", "dispute_messages", bearer_token=token, params={"dispute_id": f"eq.{dispute_id}", "select": "*", "order": "created_at.asc"})
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"messages": rows if isinstance(rows, list) else []}
-
-
-@router.post("/disputes/{dispute_id}/messages", status_code=status.HTTP_201_CREATED)
-async def add_dispute_message(
-    dispute_id: UUID,
-    payload: DisputeMessageInput,
-    request: Request,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    token: str = Depends(_bearer),
-) -> dict[str, Any]:
-    client = _rest(request)
-    role = await _get_role(client, current_user, token)
-    try:
-        rows = await client.request(
-            "POST",
-            "dispute_messages",
-            bearer_token=token,
-            json_body={
-                "dispute_id": str(dispute_id),
-                "sender_user_id": str(current_user.id),
-                "sender_role": role,
-                "body": payload.body.strip(),
-                "evidence_url": payload.evidence_url,
-            },
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    return {"message": rows[0] if isinstance(rows, list) and rows else {}}
-
-
 @router.get("/history")
 async def get_project_history(
     request: Request,
@@ -1876,14 +1573,12 @@ async def get_health_overview(
     for p in projects if isinstance(projects, list) else []:
         pid = p["id"]
         try:
-            ms = await client.request("GET", "project_milestones", bearer_token=token, params={"project_id": f"eq.{pid}", "select": "status,due_date,estimated_progress"})
             subs = await client.request("GET", "project_submissions", bearer_token=token, params={"project_id": f"eq.{pid}", "select": "status"})
             logs = await client.request("GET", "project_activity_logs", bearer_token=token, params={"project_id": f"eq.{pid}", "select": "created_at", "order": "created_at.desc", "limit": "1"})
         except SupabaseRestError:
-            ms, subs, logs = [], [], []
+            subs, logs = [], []
         health = compute_project_health(
             project=p,
-            milestones=ms if isinstance(ms, list) else [],
             submissions=subs if isinstance(subs, list) else [],
             activity_logs=logs if isinstance(logs, list) else [],
         )
@@ -1914,7 +1609,6 @@ async def get_single_project_health(
             s = s_rows[0]
             sel_id = s["id"]
             proj = {"id": s["project_id"], "title": s["shared_project_title"], "status": s["workflow_status"], "deadline": s.get("shared_deadline"), "approved_brief_snapshot": s.get("shared_approved_brief")}
-        ms = await client.request("GET", "project_milestones", bearer_token=token, params={"project_id": f"eq.{project_id}", "select": "*"})
         subs = await client.request("GET", "project_submissions", bearer_token=token, params={"project_id": f"eq.{project_id}", "select": "*"})
         logs = await client.request("GET", "project_activity_logs", bearer_token=token, params={"project_id": f"eq.{project_id}", "select": "created_at", "order": "created_at.desc", "limit": "5"})
     except SupabaseRestError as exc:
@@ -1922,7 +1616,6 @@ async def get_single_project_health(
 
     health = compute_project_health(
         project=proj,
-        milestones=ms if isinstance(ms, list) else [],
         submissions=subs if isinstance(subs, list) else [],
         activity_logs=logs if isinstance(logs, list) else [],
     )

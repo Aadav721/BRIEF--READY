@@ -131,7 +131,7 @@ export default function MeetingsManager() {
             </div>
             <div className="form-group">
               <label className="form-label">Meeting Title *</label>
-              <input className="text-input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Milestone Kickoff & Scope Sync" />
+              <input className="text-input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Project Kickoff & Scope Sync" />
             </div>
             <div className="form-group">
               <label className="form-label">Start Time *</label>

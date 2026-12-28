@@ -4,7 +4,7 @@
  * - Comprehensive Deliverable Verification & Revision Comparison
  * - Freelancer Trust & Credential Verification Profiles
  * - Portfolio AI Enhancement
- * - Admin Dispute & Certificate Review Console
+ * - Admin Certificate Review Console
  * - External Calendar Integration & .ics Export
  */
 
@@ -113,34 +113,9 @@ export const getFreelancerCredibilityProfile = (freelancerId, token) =>
     timeoutMs: 15000,
   });
 
-// Phase 5C — Admin Dispute & Certificate Review Console
+// Phase 5C — Admin Certificate Review Console
 export const getAdminOverview = (token) =>
   apiRequest("/api/v1/admin/overview", { headers: headers(token), timeoutMs: 15000 });
-
-export const adminListDisputes = (token) =>
-  apiRequest("/api/v1/admin/disputes", { headers: headers(token), timeoutMs: 15000 });
-
-export const adminGetDisputeDetail = (disputeId, token) =>
-  apiRequest(`/api/v1/admin/disputes/${enc(disputeId)}`, {
-    headers: headers(token),
-    timeoutMs: 15000,
-  });
-
-export const adminUpdateDispute = (disputeId, payload, token) =>
-  apiRequest(`/api/v1/admin/disputes/${enc(disputeId)}`, {
-    method: "PATCH",
-    headers: headers(token, true),
-    body: JSON.stringify(payload),
-    timeoutMs: 15000,
-  });
-
-export const adminAddDisputeNote = (disputeId, note, token) =>
-  apiRequest(`/api/v1/admin/disputes/${enc(disputeId)}/notes`, {
-    method: "POST",
-    headers: headers(token, true),
-    body: JSON.stringify({ note }),
-    timeoutMs: 15000,
-  });
 
 export const adminListCertificates = (token) =>
   apiRequest("/api/v1/admin/certificates", { headers: headers(token), timeoutMs: 15000 });

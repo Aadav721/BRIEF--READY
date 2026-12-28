@@ -166,7 +166,7 @@ export default function FreelancerPlannerPage() {
   return (
     <WorkspaceShell
       title="Personal Work Planner"
-      description="Break milestones into private tasks, set priorities, and optionally request editable AI planning suggestions."
+      description="Break project deliverables into private tasks, set priorities, and optionally request editable AI planning suggestions."
       breadcrumbs={[{ label: "Freelancer Dashboard", href: "/freelancer/dashboard" }, { label: "Work Planner" }]}
     >
       <RoleGuard requiredRole="freelancer"><PlannerContent /></RoleGuard>

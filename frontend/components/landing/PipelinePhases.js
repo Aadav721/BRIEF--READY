@@ -55,7 +55,7 @@ const PHASES = [
     tag: "DELIVER",
     title: "Collaborate & Ship",
     summary:
-      "Work inside RLS-isolated portals with realtime chat, private attachments, milestones, and reviews.",
+      "Work inside RLS-isolated portals with realtime chat, private attachments, execution tasks, and reviews.",
     detail:
       "Freelancers use the read-only Project Assistant and Task Planner while clients review submitted deliverables.",
   },

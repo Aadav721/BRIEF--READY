@@ -10,14 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CurrencyCode = Literal["INR", "USD", "EUR", "GBP"]
 ComplexityLevel = Literal["LOW", "MEDIUM", "HIGH"]
-MilestoneStatus = Literal[
-    "NOT_STARTED",
-    "IN_PROGRESS",
-    "SUBMITTED_FOR_REVIEW",
-    "REVISION_REQUESTED",
-    "APPROVED",
-    "DELAYED",
-]
 TaskPriority = Literal["LOW", "MEDIUM", "HIGH"]
 TaskStatus = Literal["TODO", "IN_PROGRESS", "DONE"]
 MeetingStatus = Literal[
@@ -27,15 +19,6 @@ MeetingStatus = Literal[
     "RESCHEDULE_REQUESTED",
     "CANCELLED",
     "COMPLETED",
-]
-DisputeCategory = Literal[
-    "SCOPE",
-    "QUALITY",
-    "DEADLINE",
-    "COMMUNICATION",
-    "PAYMENT",
-    "REQUIREMENTS",
-    "OTHER",
 ]
 
 
@@ -57,12 +40,6 @@ def _opt_https_url(value: str | None) -> str | None:
 # ── AI Structured Outputs ────────────────────────────────────────────────────
 
 
-class CostEstimateMilestoneSuggestion(BaseModel):
-    title: str
-    estimated_days: int
-    deliverable: str
-
-
 class CostEstimateAIOutput(BaseModel):
     estimated_min_cost: float
     estimated_max_cost: float
@@ -71,7 +48,6 @@ class CostEstimateAIOutput(BaseModel):
     estimated_hours_max: int
     complexity: ComplexityLevel
     required_skills: list[str]
-    suggested_milestones: list[CostEstimateMilestoneSuggestion]
     suggested_deliverables: list[str]
     cost_factors: list[str]
     assumptions: list[str]
@@ -113,7 +89,6 @@ class DeliverableCheckInput(BaseModel):
 
     project_id: UUID
     submission_id: UUID | None = None
-    milestone_id: UUID | None = None
     submission_title: str = Field(..., min_length=2, max_length=200)
     submission_summary: str = Field(..., min_length=10, max_length=5000)
     submission_url: str | None = None
@@ -161,56 +136,6 @@ class TaskSuggestAIOutput(BaseModel):
     tasks: list[SuggestedTaskItem]
 
 
-# ── Milestones ───────────────────────────────────────────────────────────────
-
-
-class MilestoneInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    title: str = Field(..., min_length=2, max_length=200)
-    description: str = Field(default="", max_length=4000)
-    expected_deliverables: list[str] = Field(default_factory=list, max_length=20)
-    client_instructions: str = Field(default="", max_length=2000)
-    start_date: date | None = None
-    due_date: date | None = None
-    selection_id: UUID | None = None
-    assigned_freelancer_id: UUID | None = None
-    sort_order: int = Field(default=0, ge=0, le=200)
-
-
-class MilestoneClientUpdateInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    title: str | None = Field(default=None, min_length=2, max_length=200)
-    description: str | None = Field(default=None, max_length=4000)
-    expected_deliverables: list[str] | None = Field(default=None, max_length=20)
-    client_instructions: str | None = Field(default=None, max_length=2000)
-    start_date: date | None = None
-    due_date: date | None = None
-    sort_order: int | None = Field(default=None, ge=0, le=200)
-
-
-class MilestoneFreelancerUpdateInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["IN_PROGRESS", "SUBMITTED_FOR_REVIEW"]
-    estimated_progress: int = Field(default=0, ge=0, le=100)
-    submission_summary: str = Field(default="", max_length=4000)
-    submission_url: str | None = None
-
-    @field_validator("submission_url")
-    @classmethod
-    def check_url(cls, v: str | None) -> str | None:
-        return _opt_https_url(v)
-
-
-class MilestoneReviewInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    decision: Literal["APPROVED", "REVISION_REQUESTED"]
-    client_feedback: str = Field(default="", max_length=3000)
-
-
 # ── Tasks, Portfolio & Certificate Reminders ─────────────────────────────────
 
 
@@ -223,7 +148,6 @@ class FreelancerTaskInput(BaseModel):
     due_date: date | None = None
     estimated_hours: float | None = Field(default=None, ge=0.5, le=500)
     selection_id: UUID | None = None
-    milestone_id: UUID | None = None
     ai_suggested: bool = False
 
 
@@ -283,7 +207,7 @@ class CertificateReminderUpdateInput(BaseModel):
     expiry_reminder_days: int = Field(ge=1, le=180)
 
 
-# ── Meetings, Reviews, Disputes ──────────────────────────────────────────────
+# ── Meetings & Reviews ───────────────────────────────────────────────────────
 
 
 class MeetingInput(BaseModel):
@@ -336,34 +260,3 @@ class ProjectReviewInput(BaseModel):
                 raise ValueError("Category ratings must be between 1 and 5.")
             cleaned[str(k).strip()[:40]] = score
         return cleaned
-
-
-class DisputeInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    category: DisputeCategory
-    description: str = Field(..., min_length=10, max_length=4000)
-    milestone_id: UUID | None = None
-    evidence_links: list[str] = Field(default_factory=list, max_length=10)
-
-    @field_validator("evidence_links")
-    @classmethod
-    def check_links(cls, v: list[str]) -> list[str]:
-        out: list[str] = []
-        for raw in v:
-            checked = _opt_https_url(raw)
-            if checked:
-                out.append(checked)
-        return out
-
-
-class DisputeMessageInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    body: str = Field(..., min_length=1, max_length=3000)
-    evidence_url: str | None = None
-
-    @field_validator("evidence_url")
-    @classmethod
-    def check_url(cls, v: str | None) -> str | None:
-        return _opt_https_url(v)
