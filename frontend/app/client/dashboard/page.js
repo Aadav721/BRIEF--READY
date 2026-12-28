@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Layers, Users, DollarSign, ShieldCheck, Compass } from "lucide-react";
+import { Compass, DollarSign, Edit3, Layers, ShieldCheck, Users } from "lucide-react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import BackendStatusCard from "@/components/dashboard/BackendStatusCard";
@@ -17,6 +17,7 @@ import {
   listClientProjects,
   listSelections,
 } from "@/lib/api";
+import { canEditProjectBrief } from "@/lib/projectBriefEdit";
 
 function ClientDashboardContent() {
   const { user, platformProfile, getAccessToken } = useAuth();
@@ -305,28 +306,47 @@ function ClientDashboardContent() {
               </div>
             ) : (
               <ul className="pd-list">
-                {projects.slice(0, 5).map((p) => (
-                  <li key={p.id} className="pd-list__row">
-                    <div>
-                      <strong>{p.title}</strong>
-                      <span>
-                        {p.deadline ? `Deadline: ${p.deadline}` : "Deadline: To Be Confirmed"} ·{" "}
-                        {(p.required_skills || []).length} skill(s)
-                      </span>
-                    </div>
-                    <StatusBadge
-                      label={p.status}
-                      variant={
-                        p.status === "COMPLETED"
-                          ? "confirmed"
-                          : p.status === "ASSIGNED" || p.status === "WORK_IN_PROGRESS"
-                            ? "connected"
-                            : "accent"
-                      }
-                      className="status-badge--compact"
-                    />
-                  </li>
-                ))}
+                {projects.slice(0, 5).map((p) => {
+                  const projectSelections = selections.filter((s) => s.project_id === p.id);
+                  const editable = canEditProjectBrief(p, projectSelections);
+                  return (
+                    <li key={p.id} className="pd-list__row">
+                      <div style={{ minWidth: 0 }}>
+                        <strong>{p.title}</strong>
+                        <span>
+                          {p.deadline ? `Deadline: ${p.deadline}` : "Deadline: To Be Confirmed"} ·{" "}
+                          {(p.required_skills || []).length} skill(s)
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        <StatusBadge
+                          label={p.status}
+                          variant={
+                            p.status === "COMPLETED"
+                              ? "confirmed"
+                              : p.status === "ASSIGNED" || p.status === "WORK_IN_PROGRESS"
+                                ? "connected"
+                                : "accent"
+                          }
+                          className="status-badge--compact"
+                        />
+                        {editable ? (
+                          <Link
+                            href={`/create?projectId=${encodeURIComponent(p.id)}`}
+                            className="btn btn--secondary btn--sm"
+                          >
+                            <Edit3 size={13} />
+                            <span>Edit</span>
+                          </Link>
+                        ) : (
+                          <Link href="/client/projects" className="btn btn--ghost btn--sm">
+                            View
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -411,7 +431,7 @@ function ClientDashboardContent() {
           <span className="pd-eyebrow__rule" aria-hidden="true" />
           <span>05 // Health &amp; Connectivity</span>
         </div>
-        <ProjectHealthCard role="client" />
+        <ProjectHealthCard role="client" projects={projects} selections={selections} />
         <BackendStatusCard />
       </section>
     </div>

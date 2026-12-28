@@ -139,7 +139,7 @@ async def get_calendar_status(
         "setup_hint": (
             None
             if settings.is_google_calendar_configured
-            else "Configure GOOGLE_CALENDAR_CLIENT_ID, GOOGLE_CALENDAR_CLIENT_SECRET, GOOGLE_CALENDAR_REDIRECT_URI, and CALENDAR_TOKEN_ENCRYPTION_KEY on the backend to enable live Google Calendar sync. Universal .ics export works immediately."
+            else "One-click Add to Google Calendar links and universal .ics exports work on every meeting right now."
         ),
     }
 

@@ -828,6 +828,16 @@ test("hydrateWorkspaceFromSavedProject restores brief draft and strips TBC place
   assert.match(clientProjectsPage, /canEditProjectBrief/);
   assert.match(clientProjectsPage, /Edit Project Brief/);
   assert.match(clientProjectsPage, /\/create\?projectId=/);
+
+  const clientDashPage = readFileSync(new URL("../app/client/dashboard/page.js", import.meta.url), "utf8");
+  assert.match(clientDashPage, /canEditProjectBrief/);
+  assert.match(clientDashPage, /\/create\?projectId=\$\{encodeURIComponent\(p\.id\)\}/);
+  assert.match(clientDashPage, /<ProjectHealthCard role="client" projects=\{projects\} selections=\{selections\} \/>/);
+
+  const healthCardSrc = readFileSync(new URL("../components/collaboration/ProjectHealthCard.js", import.meta.url), "utf8");
+  assert.match(healthCardSrc, /role === "client" && canEditProjectBrief/);
+  assert.match(healthCardSrc, /Edit Project/);
+  assert.match(healthCardSrc, /\/create\?projectId=\$\{encodeURIComponent\(p\.project_id\)\}/);
 });
 
 test("MessagesHub separates accepted project channels, shows shared files and partner names, and keeps empty state", () => {
@@ -847,4 +857,20 @@ test("MeetingsManager allows both sent clients and accepted freelancers to propo
   assert.match(mtgSrc, /Send Reminder/);
   assert.match(mtgSrc, /workflow_status !== "DECLINED"/);
   assert.match(mtgSrc, /Proposed by/);
+  assert.match(mtgSrc, /MEETING_TEMPLATES/);
+  assert.match(mtgSrc, /buildGoogleCalendarUrl/);
+  assert.match(mtgSrc, /Add to Google Calendar/);
+  assert.match(mtgSrc, /Copy Invite/);
+  assert.match(mtgSrc, /Propose New Date & Time/);
+  assert.match(mtgSrc, /conflictMeeting/);
+  assert.doesNotMatch(mtgSrc, /GOOGLE_CALENDAR_CLIENT_ID/);
+
+  const revSrc = readFileSync(new URL("../components/collaboration/ReviewsManager.js", import.meta.url), "utf8");
+  assert.match(revSrc, /category_ratings/);
+  assert.match(revSrc, /Rating Distribution/);
+  assert.match(revSrc, /StarPicker/);
+  assert.match(revSrc, /Already Reviewed/);
+
+  const calSrc = readFileSync(new URL("../../backend/app/api/routes/calendar.py", import.meta.url), "utf8");
+  assert.doesNotMatch(calSrc, /Configure GOOGLE_CALENDAR_CLIENT_ID/);
 });

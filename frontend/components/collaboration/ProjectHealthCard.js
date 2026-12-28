@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
+import { Edit3 } from "lucide-react";
 import { useEffect, useState } from "react";
 import StatusBadge from "@/components/common/StatusBadge";
 import { OrbitalProgressRing } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getHealthOverview } from "@/lib/collabApi";
+import { canEditProjectBrief } from "@/lib/projectBriefEdit";
 
 function healthVariant(status) {
   if (status === "ON_TRACK") return "confirmed";
@@ -18,7 +21,7 @@ function healthTone(status) {
   return "rose";
 }
 
-export default function ProjectHealthCard({ role }) {
+export default function ProjectHealthCard({ role, projects = null, selections = [] }) {
   const { getAccessToken } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,6 +64,13 @@ export default function ProjectHealthCard({ role }) {
         <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>
           {items.map((p) => {
             const recs = role === "client" ? (p.client_actions || []) : (p.freelancer_actions || []);
+            const matchedProject = Array.isArray(projects)
+              ? projects.find((item) => item.id === p.project_id) || p
+              : p;
+            const projectSelections = Array.isArray(selections)
+              ? selections.filter((sel) => sel.project_id === p.project_id)
+              : [];
+            const editable = role === "client" && canEditProjectBrief(matchedProject, projectSelections);
             return (
               <article key={p.project_id} className="project-row-card">
                 <div style={{ display: "flex", alignItems: "center", gap: "1.15rem", flexWrap: "wrap" }}>
@@ -73,9 +83,26 @@ export default function ProjectHealthCard({ role }) {
                     tone={healthTone(p.health_status)}
                   />
                   <div style={{ flex: 1, minWidth: 200 }}>
-                    <div className="req-section__title-row">
-                      <h3 className="card-title">{p.title}</h3>
-                      <StatusBadge label={p.health_status} variant={healthVariant(p.health_status)} className="status-badge--compact" />
+                    <div className="req-section__title-row" style={{ justifyContent: "space-between", width: "100%" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+                        <h3 className="card-title">{p.title}</h3>
+                        <StatusBadge label={p.health_status} variant={healthVariant(p.health_status)} className="status-badge--compact" />
+                      </div>
+                      {role === "client" && (
+                        editable ? (
+                          <Link
+                            href={`/create?projectId=${encodeURIComponent(p.project_id)}`}
+                            className="btn btn--secondary btn--sm"
+                          >
+                            <Edit3 size={13} />
+                            <span>Edit Project</span>
+                          </Link>
+                        ) : (
+                          <Link href="/client/projects" className="btn btn--ghost btn--sm">
+                            View Project
+                          </Link>
+                        )
+                      )}
                     </div>
                     <p className="card-subtitle">
                       Status: {p.status} · Progress: {p.progress_percent ?? 0}% · Updated {new Date(p.computed_at).toLocaleString()}
