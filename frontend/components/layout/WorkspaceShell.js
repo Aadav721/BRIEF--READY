@@ -41,7 +41,7 @@ import {
 } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspaceUI } from "@/components/providers/WorkspaceUIProvider";
-import { isRouteActive, normalizeRoutePath } from "@/lib/navigation";
+import { formatUnreadBadge, isRouteActive, matchesNavItem, normalizeRoutePath } from "@/lib/navigation";
 
 const AI_SIDEBAR_LINKS = [
   { href: "/create", label: "New Request", icon: Plus },
@@ -54,12 +54,15 @@ const CLIENT_SIDEBAR_LINKS = [
   { href: "/client/projects", label: "My Projects", icon: Layers },
   { href: "/client/execution", label: "Execution Plans", icon: CheckSquare },
   { href: "/client/estimator", label: "Cost Estimator", icon: DollarSign },
-  { href: "/client/recommendations", label: "AI Matches & Compare", icon: Sparkles },
-  { href: "/freelancers", label: "Find Freelancers", icon: Users },
+  {
+    href: "/freelancers",
+    label: "Find Freelancers",
+    icon: Users,
+    matchPaths: ["/client/recommendations"],
+  },
   { href: "/client/milestones", label: "Milestones & Reviews", icon: CheckSquare },
   { href: "/client/messages", label: "Messages & Files", icon: MessageSquare },
   { href: "/client/meetings", label: "Meetings", icon: Calendar },
-  { href: "/client/notifications", label: "Notifications", icon: Bell },
   { href: "/client/reviews", label: "Reviews", icon: Star },
   { href: "/client/disputes", label: "Disputes", icon: Scale },
   { href: "/client/history", label: "Project History", icon: History },
@@ -110,6 +113,7 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
     collapsed,
     toggleCollapsed,
     apiState,
+    unreadCount,
     saveSidebarScrollTop,
     getSidebarScrollTop,
   } = useWorkspaceUI();
@@ -184,9 +188,12 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
       : accountRole === "freelancer"
         ? "/freelancer/notifications"
         : null;
+  const unreadBadge = formatUnreadBadge(unreadCount);
+  const isNotifActive = notifHref ? isRouteActive(pathname, notifHref) : false;
 
-  const renderNavLink = ({ href, label, icon: Icon }) => {
-    const isActive = isRouteActive(pathname, href);
+  const renderNavLink = (item) => {
+    const { href, label, icon: Icon } = item;
+    const isActive = matchesNavItem(pathname, item);
     return (
       <Link
         key={href}
@@ -403,11 +410,17 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
               {notifHref && (
                 <Link
                   href={notifHref}
-                  className="icon-btn ws-notif-link"
-                  aria-label="Notifications"
-                  title="Notifications"
+                  className={`icon-btn ws-notif-link ${isNotifActive ? "is-active" : ""}`}
+                  aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+                  aria-current={isNotifActive ? "page" : undefined}
+                  title={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
                 >
                   <Bell size={16} />
+                  {unreadBadge && (
+                    <span className="ws-notif-badge" aria-hidden="true">
+                      {unreadBadge}
+                    </span>
+                  )}
                 </Link>
               )}
 

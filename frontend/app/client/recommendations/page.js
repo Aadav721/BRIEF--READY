@@ -27,7 +27,10 @@ function RecommendationsContent() {
   useEffect(() => {
     (async () => {
       const token = await getAccessToken();
-      if (!token) return;
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       const pRes = await listClientProjects(token);
       const list = pRes.ok ? pRes.data?.projects || [] : [];
       setProjects(list);
@@ -141,7 +144,21 @@ export default function ClientRecommendationsPage() {
     <WorkspaceShell
       title="AI Freelancer Recommendations"
       description="Explainable compatibility matching and side-by-side comparison backed by real profiles and verified badges."
-      breadcrumbs={[{ label: "Client Dashboard", href: "/client/dashboard" }, { label: "Recommendations" }]}
+      breadcrumbs={[
+        { label: "Client Dashboard", href: "/client/dashboard" },
+        { label: "Find Freelancers", href: "/freelancers" },
+        { label: "AI Matches & Compare" },
+      ]}
+      actions={
+        <div className="ws-mode-tabs" role="tablist" aria-label="Freelancer discovery modes">
+          <Link href="/freelancers" className="ws-mode-tab" role="tab" aria-selected="false">
+            Directory
+          </Link>
+          <span className="ws-mode-tab is-active" role="tab" aria-selected="true">
+            AI Matches &amp; Compare
+          </span>
+        </div>
+      }
     >
       <RoleGuard requiredRole="client"><RecommendationsContent /></RoleGuard>
     </WorkspaceShell>

@@ -798,16 +798,75 @@ body:has(.workspace-layout) {
 }
 
 .workspace-layout.ws-scope .ws-notif-link {
+  position: relative;
   border: 1px solid var(--wsc-border);
   background: rgba(16, 25, 48, 0.72);
   color: var(--wsc-text-secondary);
   border-radius: 10px;
 }
 
-.workspace-layout.ws-scope .ws-notif-link:hover {
+.workspace-layout.ws-scope .ws-notif-link:hover,
+.workspace-layout.ws-scope .ws-notif-link.is-active {
   border-color: rgba(0, 214, 201, 0.48);
   color: var(--wsc-cyan-light);
   box-shadow: 0 0 18px rgba(0, 214, 201, 0.22);
+}
+
+.workspace-layout.ws-scope .ws-notif-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ws-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+  border: 1.5px solid rgba(7, 12, 26, 0.95);
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.55);
+  pointer-events: none;
+}
+
+.workspace-layout.ws-scope .ws-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 12px;
+  background: rgba(12, 19, 38, 0.8);
+  border: 1px solid var(--wsc-border);
+}
+
+.workspace-layout.ws-scope .ws-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.42rem 0.85rem;
+  border-radius: 9px;
+  font-family: var(--ws-sans);
+  font-size: 0.81rem;
+  font-weight: 500;
+  color: var(--wsc-text-muted);
+  white-space: nowrap;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.workspace-layout.ws-scope .ws-mode-tab:hover {
+  color: var(--wsc-text);
+  background: rgba(118, 87, 255, 0.1);
+}
+
+.workspace-layout.ws-scope .ws-mode-tab.is-active {
+  color: #ffffff;
+  font-weight: 600;
+  background: linear-gradient(90deg, rgba(118, 87, 255, 0.32) 0%, rgba(0, 214, 201, 0.18) 100%);
+  border: 1px solid rgba(165, 148, 255, 0.36);
 }
 
 /* ── Main Content Stage ── */

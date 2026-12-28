@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import StatusBadge from "@/components/common/StatusBadge";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { useWorkspaceUI } from "@/components/providers/WorkspaceUIProvider";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "@/lib/collabApi";
 import { createClient } from "@/lib/supabase/client";
 
 export default function NotificationsCenter() {
   const { user, getAccessToken } = useAuth();
+  const { setUnreadCount } = useWorkspaceUI();
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -21,11 +23,13 @@ export default function NotificationsCenter() {
     }
     const res = await listNotifications(token);
     if (res.ok) {
+      const nextUnread = res.data?.unread_count ?? 0;
       setItems(res.data?.notifications || []);
-      setUnread(res.data?.unread_count ?? 0);
+      setUnread(nextUnread);
+      setUnreadCount(nextUnread);
     }
     setLoading(false);
-  }, [getAccessToken]);
+  }, [getAccessToken, setUnreadCount]);
 
   useEffect(() => { load(); }, [load]);
 

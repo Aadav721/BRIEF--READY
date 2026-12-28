@@ -22,6 +22,21 @@ export function isRouteActive(pathname, href) {
   return cleanPath === cleanHref || cleanPath.startsWith(`${cleanHref}/`);
 }
 
+export function matchesNavItem(pathname, item) {
+  if (!item || !item.href) return false;
+  if (isRouteActive(pathname, item.href)) return true;
+  if (Array.isArray(item.matchPaths)) {
+    return item.matchPaths.some((alias) => isRouteActive(pathname, alias));
+  }
+  return false;
+}
+
+export function formatUnreadBadge(count) {
+  const num = Number(count);
+  if (!Number.isFinite(num) || num <= 0) return "";
+  return num > 99 ? "99+" : String(Math.floor(num));
+}
+
 export function getDashboardPathForRole(accountRole) {
   if (accountRole === "client") return "/client/dashboard";
   if (accountRole === "freelancer") return "/freelancer/dashboard";

@@ -2,17 +2,22 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { checkBackendHealth } from "@/lib/api";
+import { listNotifications } from "@/lib/collabApi";
+import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 
 const WorkspaceUIContext = createContext(null);
 
 export function WorkspaceUIProvider({ children }) {
-  const { user, platformProfile } = useAuth();
+  const { user, platformProfile, getAccessToken } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [apiState, setApiState] = useState("connecting");
+  const [unreadCount, setUnreadCount] = useState(0);
   const sidebarScrollTopRef = useRef(0);
   const lastUserIdRef = useRef(null);
   const healthCheckedRef = useRef(false);
+  const accountRole = platformProfile?.account_role ?? null;
+  const userId = user?.id ?? null;
 
   // Restore sidebar collapsed state once on app mount (supports both legacy and workspace keys).
   useEffect(() => {
@@ -28,9 +33,9 @@ export function WorkspaceUIProvider({ children }) {
     }
   }, []);
 
-  // Reset sidebar scroll strictly on sign-out or user switch — NEVER on normal route navigation.
+  // Reset sidebar scroll & unread badge strictly on sign-out or user switch — NEVER on normal route navigation.
   useEffect(() => {
-    const uid = user?.id ?? null;
+    const uid = userId;
     if (lastUserIdRef.current !== uid) {
       if (lastUserIdRef.current && lastUserIdRef.current !== uid) {
         sidebarScrollTopRef.current = 0;
@@ -38,9 +43,56 @@ export function WorkspaceUIProvider({ children }) {
       if (!uid) {
         sidebarScrollTopRef.current = 0;
       }
+      setUnreadCount(0);
       lastUserIdRef.current = uid;
     }
-  }, [user?.id, platformProfile?.account_role]);
+  }, [userId, accountRole]);
+
+  const refreshUnreadCount = useCallback(async () => {
+    if (!userId || (accountRole !== "client" && accountRole !== "freelancer")) {
+      setUnreadCount(0);
+      return;
+    }
+    const token = await getAccessToken();
+    if (!token) return;
+    const res = await listNotifications(token);
+    if (res.ok && typeof res.data?.unread_count === "number") {
+      setUnreadCount(res.data.unread_count);
+    }
+  }, [userId, accountRole, getAccessToken]);
+
+  useEffect(() => {
+    if (!userId || (accountRole !== "client" && accountRole !== "freelancer")) {
+      setUnreadCount(0);
+      return undefined;
+    }
+    refreshUnreadCount();
+    let channel;
+    try {
+      const supabase = createClient();
+      channel = supabase
+        .channel(`ws-notif-badge-${userId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+          () => {
+            refreshUnreadCount();
+          }
+        )
+        .subscribe();
+    } catch {
+      // Ignore realtime initialization errors; manual/navigation sync still works.
+    }
+    return () => {
+      if (channel) {
+        try {
+          createClient().removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
+    };
+  }, [userId, accountRole, refreshUnreadCount]);
 
   // Run backend health check once per workspace session (deduplicated & cached inside api.js).
   useEffect(() => {
@@ -85,10 +137,13 @@ export function WorkspaceUIProvider({ children }) {
       collapsed,
       toggleCollapsed,
       apiState,
+      unreadCount,
+      setUnreadCount,
+      refreshUnreadCount,
       saveSidebarScrollTop,
       getSidebarScrollTop,
     }),
-    [collapsed, toggleCollapsed, apiState, saveSidebarScrollTop, getSidebarScrollTop]
+    [collapsed, toggleCollapsed, apiState, unreadCount, refreshUnreadCount, saveSidebarScrollTop, getSidebarScrollTop]
   );
 
   return (

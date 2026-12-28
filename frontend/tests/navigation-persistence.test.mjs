@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
+  formatUnreadBadge,
   getDashboardPathForRole,
   isRouteActive,
+  matchesNavItem,
   normalizeRoutePath,
   shouldClearProfileOnError,
   shouldShowProfileLoading,
@@ -127,10 +129,50 @@ test("WorkspaceShell, RoleGuard, AuthProvider, and scoped boundaries enforce nav
   assert.match(shell, /useLayoutEffect/);
   assert.match(shell, /saveSidebarScrollTop/);
   assert.match(shell, /getSidebarScrollTop/);
-  assert.match(shell, /isRouteActive\(pathname, href\)/);
+  assert.match(shell, /matchesNavItem\(pathname, item\)/);
   assert.match(shell, /isRoleResolving/);
   assert.match(shell, /Retry Workspace Load/);
   assert.doesNotMatch(shell, /router\.push\(/);
+
+  // Client sidebar excludes AI Matches & Compare and Notifications while preserving routes and bell badge.
+  const clientLinksMatch = shell.match(/const CLIENT_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
+  assert.ok(clientLinksMatch, "CLIENT_SIDEBAR_LINKS should exist");
+  assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/recommendations"|AI Matches & Compare/);
+  assert.doesNotMatch(clientLinksMatch[1], /href:\s*"\/client\/notifications"|label:\s*"Notifications"/);
+  assert.match(clientLinksMatch[1], /\/freelancers/);
+  assert.match(clientLinksMatch[1], /matchPaths:\s*\["\/client\/recommendations"\]/);
+
+  // Freelancer sidebar keeps its Notifications item untouched.
+  const freelancerLinksMatch = shell.match(/const FREELANCER_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
+  assert.ok(freelancerLinksMatch, "FREELANCER_SIDEBAR_LINKS should exist");
+  assert.match(freelancerLinksMatch[1], /\/freelancer\/notifications/);
+
+  // Top-right notification bell renders unread badge and stays linked to notifications route.
+  assert.match(shell, /ws-notif-badge/);
+  assert.match(shell, /unreadCount/);
+  assert.match(shell, /formatUnreadBadge/);
+
+  // Find Freelancers exposes AI Matches & Compare exclusively to clients.
+  const freelancersPage = readFileSync(new URL("../app/freelancers/page.js", import.meta.url), "utf8");
+  assert.match(freelancersPage, /accountRole === "client"/);
+  assert.match(freelancersPage, /href="\/client\/recommendations"/);
+
+  // NotificationsCenter syncs unread count back into WorkspaceUIProvider.
+  const notifCenter = readFileSync(new URL("../components/collaboration/NotificationsCenter.js", import.meta.url), "utf8");
+  assert.match(notifCenter, /setUnreadCount/);
+
+  // Pure helpers for alias matching and badge formatting.
+  assert.equal(
+    matchesNavItem("/client/recommendations", {
+      href: "/freelancers",
+      matchPaths: ["/client/recommendations"],
+    }),
+    true
+  );
+  assert.equal(formatUnreadBadge(0), "");
+  assert.equal(formatUnreadBadge(-2), "");
+  assert.equal(formatUnreadBadge(5), "5");
+  assert.equal(formatUnreadBadge(142), "99+");
 
   assert.match(layout, /WorkspaceUIProvider/);
   assert.match(auth, /loadedProfileUserIdRef/);

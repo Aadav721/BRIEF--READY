@@ -11,11 +11,12 @@ import { getDashboardPathForRole } from "@/lib/navigation";
 
 export default function FreelancersDiscoveryPage() {
   const { platformProfile, getAccessToken } = useAuth();
-  const homeHref = getDashboardPathForRole(platformProfile?.account_role ?? "client");
+  const accountRole = platformProfile?.account_role ?? null;
+  const homeHref = getDashboardPathForRole(accountRole ?? "client");
   const homeLabel =
-    platformProfile?.account_role === "freelancer"
+    accountRole === "freelancer"
       ? "Freelancer Dashboard"
-      : platformProfile?.account_role === "admin"
+      : accountRole === "admin"
         ? "Admin Console"
         : "Client Dashboard";
   const [freelancers, setFreelancers] = useState([]);
@@ -70,6 +71,18 @@ export default function FreelancersDiscoveryPage() {
         { label: homeLabel, href: homeHref },
         { label: "Find Freelancers" },
       ]}
+      actions={
+        accountRole === "client" ? (
+          <div className="ws-mode-tabs" role="tablist" aria-label="Freelancer discovery modes">
+            <span className="ws-mode-tab is-active" role="tab" aria-selected="true">
+              Directory
+            </span>
+            <Link href="/client/recommendations" className="ws-mode-tab" role="tab" aria-selected="false">
+              AI Matches &amp; Compare
+            </Link>
+          </div>
+        ) : null
+      }
     >
       <section className="wsc-hero wsc-hero--compact wsc-hero--prism" aria-label="Talent radar overview">
         <div>
