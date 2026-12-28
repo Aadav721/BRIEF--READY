@@ -8,6 +8,8 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileText,
   Lock,
@@ -279,6 +281,7 @@ export default function ProjectInputForm() {
   const [progressStage, setProgressStage] = useState(0);
   const [suggestBusyKey, setSuggestBusyKey] = useState(null);
   const [techApproachSuggestion, setTechApproachSuggestion] = useState(null);
+  const [showOptionalDetails, setShowOptionalDetails] = useState(false);
 
   const [projects, setProjects] = useState([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
@@ -1398,18 +1401,35 @@ export default function ProjectInputForm() {
             />
 
             <div className="card">
-              <div className="req-section__title-row">
-                <h3 className="card-title">Optional Technical &amp; Implementation Fields</h3>
-                <StatusBadge
-                  label="OPTIONAL — CAN BE PROPOSED BY FREELANCER"
-                  variant="neutral"
-                  className="status-badge--compact"
-                />
+              <div className="card-header" style={{ marginBottom: 0, paddingBottom: 0, borderBottom: "none" }}>
+                <div>
+                  <div className="req-section__title-row">
+                    <h3 className="card-title">Optional Technical &amp; Implementation Fields</h3>
+                    <StatusBadge
+                      label="OPTIONAL · UP TO 10% OF SCORE"
+                      variant="neutral"
+                      className="status-badge--compact"
+                    />
+                  </div>
+                  <p className="card-subtitle" style={{ marginTop: "0.3rem" }}>
+                    {completeness.optionalDoneCount}/{completeness.optionalTotalCount} filled (+{completeness.optionalPercent}% of 10% max). Fill only what you already know — selected Freelancers can propose these after accepting your project.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  aria-expanded={showOptionalDetails}
+                  aria-controls="optional-details-panel"
+                  onClick={() => setShowOptionalDetails((prev) => !prev)}
+                >
+                  {showOptionalDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <span>{showOptionalDetails ? "Hide Optional Details" : "Show Optional Details"}</span>
+                </button>
               </div>
-              <p className="card-subtitle" style={{ marginTop: "0.3rem" }}>
-                Fill only what you already know. Selected Freelancers can propose these after accepting your project, and you approve before anything becomes mutually agreed.
-              </p>
             </div>
+
+            {showOptionalDetails && (
+            <div id="optional-details-panel" className="analysis-stack">
 
             <OptionalListField
               id="functional-reqs-heading"
@@ -1576,10 +1596,12 @@ export default function ProjectInputForm() {
               onSuggest={handleRequestSuggestion}
               suggestBusy={suggestBusyKey === "technical:special_requirements"}
             />
+            </div>
+            )}
 
             <div className="bs-continue-row">
               <span className="card-subtitle">
-                Optional technical fields filled: <strong>{optionalTechnicalSummary.filled} / {optionalTechnicalSummary.total}</strong> (never blocks publishing).
+                Optional details filled: <strong>{completeness.optionalDoneCount} / {completeness.optionalTotalCount}</strong> (+<strong>{completeness.optionalPercent}%</strong> of 10% max · never blocks publishing).
               </span>
               <button type="button" className="btn btn--primary" onClick={handleUnlockSavePublish}>
                 <span>CONTINUE TO SAVE &amp; PUBLISH</span>
@@ -1607,16 +1629,17 @@ export default function ProjectInputForm() {
                   percent={completeness.percent}
                   size={84}
                   stroke={7}
-                  sublabel="CORE"
+                  sublabel="OVERALL"
                 />
                 <div style={{ flex: 1, minWidth: "220px" }}>
                   <h3 className="card-title">{trimmedTitle || "Untitled Project"}</h3>
                   <p className="card-subtitle">
-                    Confirmed: <strong>{confirmedReview.length}</strong> · Unclear:{" "}
+                    Core (90% max): <strong>{completeness.doneCount}/{completeness.totalCount}</strong> ({completeness.corePercent}%) · Optional Details (10% max):{" "}
+                    <strong>{completeness.optionalDoneCount}/{completeness.optionalTotalCount}</strong> (+{completeness.optionalPercent}%) · Confirmed:{" "}
+                    <strong>{confirmedReview.length}</strong> · Unclear:{" "}
                     <strong>{unclearReview.length}</strong> · Missing:{" "}
                     <strong>{missingReview.length}</strong> · Accepted AI Suggestions:{" "}
-                    <strong>{acceptedAiSuggestionsCount}</strong> · Optional Technical Fields:{" "}
-                    <strong>{optionalTechnicalSummary.filled}/{optionalTechnicalSummary.total}</strong> · Deliverables:{" "}
+                    <strong>{acceptedAiSuggestionsCount}</strong> · Deliverables:{" "}
                     <strong>{(briefDraft.deliverables || []).length}</strong> · Unresolved Decisions:{" "}
                     <strong>{unresolvedDecisionsCount}</strong>
                   </p>
@@ -1737,10 +1760,10 @@ export default function ProjectInputForm() {
                 . Optional technical fields left empty can be proposed by your selected Freelancer after accepting the project.
               </p>
 
-              <details className="bs-source-details">
+              <details className="bs-source-details" open>
                 <summary>
                   <FileText size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: "0.35rem" }} />
-                  Preview Generated Markdown Output
+                  Project&apos;s Brief
                 </summary>
                 <pre className="markdown-preview" style={{ marginTop: "0.75rem" }}>
                   {markdownBrief}

@@ -565,28 +565,83 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
 });
 
 test("unified Brief Studio completeness, snapshot, and markdown formatting", () => {
+  const baseDraft = {
+    overview: "Redesign customer portal.",
+    objectives: "",
+    targetAudience: "",
+    deadline: "2027-01-15",
+    budget: "",
+    features: [{ id: "f1", text: "Dashboard" }],
+    scope: [],
+    technicalRequirements: [],
+    deliverables: [{ id: "d1", text: "Responsive UI", completed: false }],
+    acceptanceCriteria: [],
+  };
   const completeness = computeBriefCompleteness({
     projectTitle: "Portal Redesign",
-    briefDraft: {
-      overview: "Redesign customer portal.",
-      objectives: "",
-      targetAudience: "",
-      deadline: "2027-01-15",
-      budget: "",
-      features: [{ id: "f1", text: "Dashboard" }],
-      scope: [],
-      technicalRequirements: [],
-      deliverables: [{ id: "d1", text: "Responsive UI", completed: false }],
-      acceptanceCriteria: [],
-    },
+    briefDraft: baseDraft,
     confirmedCount: 1,
   });
   assert.equal(completeness.doneCount, 5);
   assert.equal(completeness.totalCount, 8);
+  assert.equal(completeness.corePercent, 56);
+  assert.equal(completeness.optionalPercent, 0);
+  assert.equal(completeness.optionalDoneCount, 0);
+  assert.equal(completeness.optionalTotalCount, 9);
+  assert.equal(completeness.percent, 56);
   assert.ok(completeness.unresolvedFields.some((f) => f.key === "objectives"));
   // Optional technical fields NEVER appear in core unresolvedFields blocking readiness.
   assert.ok(!completeness.unresolvedFields.some((f) => f.key === "technical"));
   assert.ok(!completeness.unresolvedFields.some((f) => f.key === "acceptance"));
+
+  // Optional details affect ONLY 10% of overall score.
+  const fullOptionalDraft = {
+    ...baseDraft,
+    functionalRequirements: [{ id: "fr1", text: "Auth" }],
+    dependencies: [{ id: "dep1", text: "Brand kit" }],
+    technicalRequirements: [{ id: "tr1", text: "Next.js" }],
+    technicalConstraints: [{ id: "tc1", text: "WCAG AA" }],
+    implementationApproach: "Modular monolith",
+    acceptanceCriteria: [{ id: "ac1", text: "Fast load" }],
+    testingRequirements: [{ id: "tst1", text: "E2E" }],
+    integrationRequirements: [{ id: "int1", text: "REST API" }],
+    specialRequirements: [{ id: "sr1", text: "Audit logs" }],
+  };
+  const withAllOptional = computeBriefCompleteness({
+    projectTitle: "Portal Redesign",
+    briefDraft: fullOptionalDraft,
+    confirmedCount: 1,
+  });
+  assert.equal(withAllOptional.optionalDoneCount, 9);
+  assert.equal(withAllOptional.optionalPercent, 10);
+  assert.equal(withAllOptional.percent - completeness.percent, 10);
+
+  // Full core (8/8) with 0/9 optional = 90%; with 9/9 optional = 100%.
+  const fullCoreDraft = {
+    ...baseDraft,
+    objectives: "Launch portal",
+    targetAudience: "Customers",
+    scope: [{ id: "sc1", text: "Web app" }],
+  };
+  const coreOnly = computeBriefCompleteness({ projectTitle: "Portal Redesign", briefDraft: fullCoreDraft, confirmedCount: 1 });
+  assert.equal(coreOnly.percent, 90);
+  assert.equal(coreOnly.optionalPercent, 0);
+  const coreAndOptional = computeBriefCompleteness({
+    projectTitle: "Portal Redesign",
+    briefDraft: { ...fullCoreDraft, ...fullOptionalDraft, objectives: "Launch portal", targetAudience: "Customers", scope: [{ id: "sc1", text: "Web app" }] },
+    confirmedCount: 1,
+  });
+  assert.equal(coreAndOptional.percent, 100);
+  assert.equal(coreAndOptional.optionalPercent, 10);
+
+  // ProjectInputForm toggle view for Optional Details + default-open Project's Brief preview.
+  const formSrc = readFileSync(new URL("../components/project/ProjectInputForm.js", import.meta.url), "utf8");
+  assert.match(formSrc, /Show Optional Details/);
+  assert.match(formSrc, /Hide Optional Details/);
+  assert.match(formSrc, /id="optional-details-panel"/);
+  assert.match(formSrc, /<details className="bs-source-details" open>/);
+  assert.match(formSrc, /Project&apos;s Brief/);
+  assert.doesNotMatch(formSrc, /Preview Generated Markdown Output/);
 
   const md = formatBriefAsMarkdown({
     projectTitle: "Portal Redesign",

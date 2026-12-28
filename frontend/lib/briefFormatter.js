@@ -136,9 +136,10 @@ function isDefinedText(value) {
 }
 
 /**
- * Core completeness intentionally measures Client-owned essentials ONLY.
- * Optional technical fields (proposable by Freelancers) NEVER lower readiness
- * or block draft saving, approval, or publishing.
+ * Overall completeness weights:
+ * - Core Client-owned essentials = 90% of overall score (8 fields).
+ * - Optional technical & implementation details = 10% of overall score (9 fields).
+ * Optional technical fields NEVER block draft saving, approval, or publishing.
  */
 export function computeBriefCompleteness({ projectTitle, briefDraft = {}, confirmedCount = 0 }) {
   const checks = [
@@ -151,12 +152,33 @@ export function computeBriefCompleteness({ projectTitle, briefDraft = {}, confir
     { key: "features", label: "Required Pages / Features", anchor: "#features-heading", done: (briefDraft.features || []).length > 0 },
     { key: "deliverables", label: "Deliverables", anchor: "#deliverables-heading", done: (briefDraft.deliverables || []).length > 0 },
   ];
+  const optionalChecks = [
+    { key: "functionalRequirements", label: "Functional Requirements", done: (briefDraft.functionalRequirements || []).length > 0 },
+    { key: "dependencies", label: "Dependencies", done: (briefDraft.dependencies || []).length > 0 },
+    { key: "technicalRequirements", label: "Technical Requirements", done: (briefDraft.technicalRequirements || []).length > 0 },
+    { key: "technicalConstraints", label: "Technical Constraints", done: (briefDraft.technicalConstraints || []).length > 0 },
+    { key: "implementationApproach", label: "Implementation Approach", done: isDefinedText(briefDraft.implementationApproach) },
+    { key: "acceptanceCriteria", label: "Acceptance Criteria", done: (briefDraft.acceptanceCriteria || []).length > 0 },
+    { key: "testingRequirements", label: "Testing Requirements", done: (briefDraft.testingRequirements || []).length > 0 },
+    { key: "integrationRequirements", label: "Integration Requirements", done: (briefDraft.integrationRequirements || []).length > 0 },
+    { key: "specialRequirements", label: "Special Requirements", done: (briefDraft.specialRequirements || []).length > 0 },
+  ];
   const doneCount = checks.filter((c) => c.done).length;
-  const percent = Math.round((doneCount / checks.length) * 100);
+  const optionalDoneCount = optionalChecks.filter((c) => c.done).length;
+  const coreWeight = (doneCount / checks.length) * 90;
+  const optionalWeight = (optionalDoneCount / optionalChecks.length) * 10;
+  const corePercent = Math.round(coreWeight);
+  const optionalPercent = Math.round(optionalWeight);
+  const percent = Math.min(100, Math.round(coreWeight + optionalWeight));
   return {
     percent,
+    corePercent,
+    optionalPercent,
     doneCount,
     totalCount: checks.length,
+    optionalDoneCount,
+    optionalTotalCount: optionalChecks.length,
+    optionalChecks,
     checks,
     unresolvedFields: checks.filter((c) => !c.done),
   };
