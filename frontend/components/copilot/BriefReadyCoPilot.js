@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   ArrowRight,
@@ -69,9 +70,14 @@ export default function BriefReadyCoPilot() {
   const [explainDetails, setExplainDetails] = useState({});
   const [savingProject, setSavingProject] = useState(false);
   const [notice, setNotice] = useState("");
+  const [mounted, setMounted] = useState(false);
 
   const abortRef = useRef(null);
   const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Restore active browser-tab Co-Pilot sessions cleanly.
   useEffect(() => {
@@ -513,8 +519,8 @@ export default function BriefReadyCoPilot() {
         <ArrowRight size={14} aria-hidden="true" />
       </button>
 
-      {/* Expanded Homepage Co-Pilot Workspace Overlay */}
-      {open && (
+      {/* Expanded Homepage Co-Pilot Workspace Overlay (portal to body so it sits cleanly above navbar) */}
+      {open && mounted && createPortal(
         <div
           className="cp-overlay"
           role="dialog"
@@ -1077,7 +1083,8 @@ export default function BriefReadyCoPilot() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
