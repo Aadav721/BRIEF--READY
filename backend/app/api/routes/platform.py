@@ -1057,176 +1057,40 @@ async def accept_open_project_opportunity(
     current_user: AuthenticatedUser = Depends(get_current_user),
     token: str = Depends(_bearer_token),
 ) -> dict[str, Any]:
-    """Freelancer directly accepts an OPEN / IN_SELECTION project and notifies the client."""
+    """Freelancer directly accepts an OPEN / IN_SELECTION project and notifies the client.
+
+    Uses the caller's own verified JWT to invoke the atomic, trigger-guarded
+    `accept_open_project_opportunity` PostgreSQL RPC so no service-role key is required.
+    """
     client = _get_rest_client(request)
-    profile = await _require_role(client, current_user, token, "freelancer")
-    if not client.is_admin_configured:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="SUPABASE_SERVICE_ROLE_KEY is required on the backend to accept open projects directly.",
-        )
+    await _require_role(client, current_user, token, "freelancer")
 
     try:
-        fp_rows = await client.request(
-            "GET",
-            "freelancer_profiles",
+        result = await client.request(
+            "POST",
+            "rpc/accept_open_project_opportunity",
             bearer_token=token,
-            params={"user_id": f"eq.{current_user.id}", "select": "user_id,display_name"},
+            json_body={"p_project_id": str(project_id), "p_note": payload.note},
         )
     except SupabaseRestError as exc:
+        msg = str(exc)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=msg) from exc
+        if exc.status_code in (403, 409) or "no longer open" in msg.lower() or "already been assigned" in msg.lower() or "previously declined" in msg.lower():
+            code = 403 if exc.status_code == 403 else 409
+            raise HTTPException(status_code=code, detail=msg) from exc
         raise _http_from_supabase(exc) from exc
-    if not (isinstance(fp_rows, list) and fp_rows):
+
+    if not isinstance(result, dict) or not isinstance(result.get("selection"), dict):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please complete your freelancer profile before accepting a project.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to process project acceptance response.",
         )
-    freelancer_name = str(fp_rows[0].get("display_name") or profile.get("display_name") or "A freelancer")
-
-    try:
-        proj_rows = await client.request(
-            "GET",
-            "client_projects",
-            use_service_role=True,
-            params={
-                "id": f"eq.{project_id}",
-                "select": (
-                    "id,client_user_id,title,description,required_skills,deadline,"
-                    "status,selected_freelancer_id,brief_approved,approved_brief_snapshot"
-                ),
-            },
-        )
-    except SupabaseRestError as exc:
-        raise _http_from_supabase(exc) from exc
-    if not (isinstance(proj_rows, list) and proj_rows):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project opportunity not found.")
-    proj = proj_rows[0]
-
-    if str(proj.get("client_user_id")) == str(current_user.id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot accept your own project.")
-
-    try:
-        existing_rows = await client.request(
-            "GET",
-            "project_freelancer_selections",
-            use_service_role=True,
-            params={
-                "project_id": f"eq.{project_id}",
-                "freelancer_user_id": f"eq.{current_user.id}",
-                "select": "*",
-            },
-        )
-    except SupabaseRestError as exc:
-        raise _http_from_supabase(exc) from exc
-
-    existing = existing_rows[0] if isinstance(existing_rows, list) and existing_rows else None
-    if existing:
-        wf = str(existing.get("workflow_status") or "INVITED")
-        if wf in ("ACCEPTED", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW", "REVISION_REQUESTED", "COMPLETED"):
-            return {"selection": existing, "already_accepted": True, "notified_client": True}
-        if wf == "DECLINED":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="You previously declined this project.",
-            )
-        selection_id = str(existing["id"])
-    else:
-        if proj.get("status") not in ("OPEN", "IN_SELECTION"):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This project is no longer open for acceptance.",
-            )
-        existing_assignee = proj.get("selected_freelancer_id")
-        if existing_assignee and str(existing_assignee) != str(current_user.id):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This project has already been assigned to another freelancer.",
-            )
-
-        org_name = ""
-        try:
-            cp_rows = await client.request(
-                "GET",
-                "client_profiles",
-                use_service_role=True,
-                params={"user_id": f"eq.{proj['client_user_id']}", "select": "organization_name"},
-            )
-            if isinstance(cp_rows, list) and cp_rows:
-                org_name = str(cp_rows[0].get("organization_name") or "")
-        except SupabaseRestError:
-            org_name = ""
-
-        try:
-            inserted = await client.request(
-                "POST",
-                "project_freelancer_selections",
-                use_service_role=True,
-                json_body={
-                    "project_id": str(project_id),
-                    "client_user_id": str(proj["client_user_id"]),
-                    "freelancer_user_id": str(current_user.id),
-                    "selection_status": "SELECTED",
-                    "shared_project_title": str(proj.get("title") or "Project")[:200],
-                    "shared_project_summary": str(proj.get("description") or "")[:2000],
-                    "shared_required_skills": (
-                        proj.get("required_skills") if isinstance(proj.get("required_skills"), list) else []
-                    ),
-                    "shared_deadline": proj.get("deadline"),
-                    "shared_organization_name": org_name[:160],
-                    "shared_approved_brief": (
-                        proj.get("approved_brief_snapshot") if proj.get("brief_approved") else None
-                    ),
-                },
-                prefer="return=representation",
-            )
-        except SupabaseRestError as exc:
-            raise _http_from_supabase(exc) from exc
-        if not (isinstance(inserted, list) and inserted):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Unable to create project acceptance record.",
-            )
-        selection_id = str(inserted[0]["id"])
-
-        # Remove synthetic self-invitation notification created by the INSERT trigger.
-        try:
-            await client.request(
-                "DELETE",
-                "notifications",
-                use_service_role=True,
-                params={"dedupe_key": f"eq.inv-{selection_id}"},
-            )
-        except SupabaseRestError:
-            pass
-
-    # Transition INVITED -> ACCEPTED using the freelancer's own JWT so all DB triggers enforce integrity.
-    try:
-        accepted_rows = await client.request(
-            "PATCH",
-            "project_freelancer_selections",
-            bearer_token=token,
-            params={"id": f"eq.{selection_id}", "freelancer_user_id": f"eq.{current_user.id}"},
-            json_body={
-                "workflow_status": "ACCEPTED",
-                "freelancer_response_note": payload.note,
-            },
-            prefer="return=representation",
-        )
-    except SupabaseRestError as exc:
-        raise _http_from_supabase(exc) from exc
-    if not (isinstance(accepted_rows, list) and accepted_rows):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project selection could not be accepted.")
-
-    accepted = accepted_rows[0]
-    await _enrich_client_acceptance_notification(
-        client,
-        selection_id=selection_id,
-        client_user_id=str(proj["client_user_id"]),
-        project_id=str(project_id),
-        project_title=str(proj.get("title") or accepted.get("shared_project_title") or "Project"),
-        freelancer_name=freelancer_name,
-        note=payload.note,
-    )
-    return {"selection": accepted, "already_accepted": False, "notified_client": True}
+    return {
+        "selection": result["selection"],
+        "already_accepted": bool(result.get("already_accepted")),
+        "notified_client": bool(result.get("notified_client", True)),
+    }
 
 
 @router.post("/selections/{selection_id}/respond")

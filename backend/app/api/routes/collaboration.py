@@ -1244,26 +1244,18 @@ async def list_conversations(
         if sid not in latest_att_by_sel:
             latest_att_by_sel[sid] = a
 
-    # Resolve ONLY display_name for counterparties in the caller's own RLS-scoped selections.
-    counterparty_ids = sorted(
-        {
-            str(s.get("client_user_id") if role == "freelancer" else s.get("freelancer_user_id"))
-            for s in sel_list
-            if (s.get("client_user_id") if role == "freelancer" else s.get("freelancer_user_id"))
-        }
-    )
+    # Resolve ONLY display_name for counterparties in the caller's own collaborations via JWT RPC.
     name_map: dict[str, str] = {}
-    if counterparty_ids and client.is_admin_configured:
+    if sel_list:
         try:
-            id_filter = ",".join(counterparty_ids[:100])
             p_rows = await client.request(
-                "GET",
-                "profiles",
-                use_service_role=True,
-                params={"id": f"in.({id_filter})", "select": "id,display_name"},
+                "POST",
+                "rpc/get_conversation_partner_names",
+                bearer_token=token,
+                json_body={},
             )
             for row in p_rows if isinstance(p_rows, list) else []:
-                rid = str(row.get("id") or "")
+                rid = str(row.get("user_id") or "")
                 dname = str(row.get("display_name") or "").strip()
                 if rid and dname:
                     name_map[rid] = dname
@@ -1590,105 +1582,35 @@ async def send_meeting_reminder(
     current_user: AuthenticatedUser = Depends(get_current_user),
     token: str = Depends(_bearer),
 ) -> dict[str, Any]:
-    """Send an in-app meeting reminder notification to the other collaboration party."""
+    """Send an in-app meeting reminder notification to the other collaboration party.
+
+    Invokes the `send_meeting_reminder` SECURITY DEFINER RPC under the caller's
+    own verified JWT so no service-role key is required on the backend host.
+    """
     client = _rest(request)
-    role = await _get_role(client, current_user, token)
+    await _get_role(client, current_user, token)
     try:
-        mtg_rows = await client.request(
-            "GET",
-            "project_meetings",
-            bearer_token=token,
-            params={"id": f"eq.{meeting_id}", "select": "*"},
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    if not isinstance(mtg_rows, list) or not mtg_rows:
-        raise HTTPException(status_code=404, detail="Meeting not found.")
-    mtg = mtg_rows[0]
-
-    if mtg.get("status") in ("CANCELLED", "DECLINED", "COMPLETED"):
-        raise HTTPException(
-            status_code=409,
-            detail="Reminders can only be sent for proposed, rescheduled, or accepted meetings.",
-        )
-
-    try:
-        sel_rows = await client.request(
-            "GET",
-            "project_freelancer_selections",
-            bearer_token=token,
-            params={
-                "id": f"eq.{mtg['selection_id']}",
-                "select": "id,project_id,client_user_id,freelancer_user_id,shared_project_title,workflow_status",
-            },
-        )
-        profile_rows = await client.request(
-            "GET",
-            "profiles",
-            bearer_token=token,
-            params={"id": f"eq.{current_user.id}", "select": "id,display_name"},
-        )
-    except SupabaseRestError as exc:
-        raise _http_err(exc) from exc
-    if not isinstance(sel_rows, list) or not sel_rows:
-        raise HTTPException(status_code=404, detail="Project collaboration not found.")
-    sel = sel_rows[0]
-    if sel.get("workflow_status") == "DECLINED":
-        raise HTTPException(status_code=409, detail="Cannot send a reminder on a declined collaboration.")
-
-    if not client.is_admin_configured:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="SUPABASE_SERVICE_ROLE_KEY is required on the backend to send meeting reminders.",
-        )
-
-    is_client = str(sel.get("client_user_id")) == str(current_user.id)
-    recipient_id = str(sel["freelancer_user_id"] if is_client else sel["client_user_id"])
-    recipient_role = "freelancer" if is_client else "client"
-    link_path = "/freelancer/meetings" if is_client else "/client/meetings"
-
-    sender_name = (
-        str(profile_rows[0].get("display_name") or "").strip()
-        if isinstance(profile_rows, list) and profile_rows
-        else ""
-    ) or ("Client" if role == "client" else "Freelancer")
-
-    mtg_title = str(mtg.get("title") or "Project Meeting").strip()[:120]
-    project_title = str(sel.get("shared_project_title") or "Project").strip()[:120]
-    start_raw = str(mtg.get("start_at") or "")
-    tz = str(mtg.get("timezone") or "UTC")
-    body = f'{sender_name} sent a reminder for "{mtg_title}" ({project_title}) scheduled at {start_raw} ({tz}).'
-    if payload.note:
-        body = f'{body} Note: "{payload.note}"'
-    body = body[:1000]
-
-    minute_bucket = int(datetime.now(timezone.utc).timestamp() // 60)
-    dedupe_key = f"mtg-rem-{meeting_id}-{current_user.id}-{minute_bucket}"
-    try:
-        inserted = await client.request(
+        result = await client.request(
             "POST",
-            "notifications",
-            use_service_role=True,
-            params={"on_conflict": "dedupe_key"},
-            json_body={
-                "user_id": recipient_id,
-                "category": "MEETING",
-                "title": f"Meeting Reminder: {mtg_title}"[:160],
-                "body": body,
-                "related_project_id": str(mtg.get("project_id") or sel["project_id"]),
-                "link_path": link_path,
-                "dedupe_key": dedupe_key,
-            },
-            prefer="resolution=ignore-duplicates,return=representation",
+            "rpc/send_meeting_reminder",
+            bearer_token=token,
+            json_body={"p_meeting_id": str(meeting_id), "p_note": payload.note},
         )
     except SupabaseRestError as exc:
+        msg = str(exc)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=msg) from exc
+        if exc.status_code in (403, 409) or "reminders can only be sent" in msg.lower() or "declined collaboration" in msg.lower():
+            code = 403 if exc.status_code == 403 else 409
+            raise HTTPException(status_code=code, detail=msg) from exc
         raise _http_err(exc) from exc
 
-    already_sent = not (isinstance(inserted, list) and len(inserted) > 0)
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=500, detail="Unable to process meeting reminder response.")
     return {
-        "reminded": True,
-        "recipient_role": recipient_role,
-        "already_sent_recently": already_sent,
+        "reminded": bool(result.get("reminded", True)),
+        "recipient_role": result.get("recipient_role", ""),
+        "already_sent_recently": bool(result.get("already_sent_recently", False)),
     }
 
 

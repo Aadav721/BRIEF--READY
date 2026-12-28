@@ -221,8 +221,6 @@ def test_meeting_validation_rules() -> None:
 
 
 def test_conversations_separate_multiple_accepted_projects_with_files_and_names() -> None:
-    from unittest.mock import PropertyMock
-
     app = create_app(_settings())
     free_id = uuid4()
     client_a = uuid4()
@@ -232,10 +230,7 @@ def test_conversations_separate_multiple_accepted_projects_with_files_and_names(
     sel_inv = uuid4()
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=free_id)
 
-    with (
-        patch("app.api.routes.collaboration.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
-        patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
-    ):
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
         mock_req.side_effect = [
             [{"id": str(free_id), "account_role": "freelancer"}],
             [
@@ -252,8 +247,8 @@ def test_conversations_separate_multiple_accepted_projects_with_files_and_names(
                 {"id": "att-2", "selection_id": str(sel_a), "uploader_role": "client", "original_filename": "logo.png", "file_size_bytes": 12000, "created_at": "2026-12-28T12:12:00Z"},
             ],
             [
-                {"id": str(client_a), "display_name": "Aadav K"},
-                {"id": str(client_b), "display_name": "Maya R"},
+                {"user_id": str(client_a), "display_name": "Aadav K"},
+                {"user_id": str(client_b), "display_name": "Maya R"},
             ],
         ]
         resp = TestClient(app).get("/api/v1/collab/conversations", headers={"Authorization": "Bearer fake-token"})
@@ -271,7 +266,10 @@ def test_conversations_separate_multiple_accepted_projects_with_files_and_names(
         assert convos[1]["attachment_count"] == 2
         assert convos[1]["is_accepted"] is True
         assert convos[2]["is_accepted"] is False
-        # Ensure zero email or private fields leaked
+        # Ensure partner lookup ran via JWT RPC (no service role) and zero emails leaked
+        rpc_call = mock_req.call_args_list[4]
+        assert rpc_call.args == ("POST", "rpc/get_conversation_partner_names")
+        assert rpc_call.kwargs.get("use_service_role", False) is False
         for c in convos:
             assert "email" not in c
 
@@ -289,7 +287,7 @@ def test_conversations_separate_multiple_accepted_projects_with_files_and_names(
 
 
 def test_meeting_proposal_and_reminder_for_both_client_and_freelancer() -> None:
-    from unittest.mock import PropertyMock
+    from app.db.supabase_rest import SupabaseRestError
 
     app = create_app(_settings())
     client_id = uuid4()
@@ -301,46 +299,35 @@ def test_meeting_proposal_and_reminder_for_both_client_and_freelancer() -> None:
     # 1. Unauthenticated remind -> 401
     assert TestClient(app).post(f"/api/v1/collab/meetings/{mtg_id}/remind", json={}).status_code == 401
 
-    # 2. Freelancer on ACCEPTED selection sends reminder to client -> notifies client
+    # 2. Freelancer sends reminder via JWT-scoped RPC (no service role needed)
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=freelancer_id)
-    with (
-        patch("app.api.routes.collaboration.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
-        patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
-    ):
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
         mock_req.side_effect = [
             [{"id": str(freelancer_id), "account_role": "freelancer"}],
-            [{"id": str(mtg_id), "project_id": str(proj_id), "selection_id": str(sel_id), "title": "Kickoff Sync", "start_at": "2026-12-30T10:00:00Z", "timezone": "Asia/Kolkata", "status": "PROPOSED"}],
-            [{"id": str(sel_id), "project_id": str(proj_id), "client_user_id": str(client_id), "freelancer_user_id": str(freelancer_id), "shared_project_title": "Bakery Website", "workflow_status": "ACCEPTED"}],
-            [{"id": str(freelancer_id), "display_name": "Priya S"}],
-            [{"id": "notif-rem-1"}],
+            {"reminded": True, "recipient_role": "client", "already_sent_recently": False},
         ]
         res = TestClient(app).post(
             f"/api/v1/collab/meetings/{mtg_id}/remind",
             json={"note": "Sharing agenda in 5 mins"},
-            headers={"Authorization": "Bearer fake-token"},
+            headers={"Authorization": "Bearer real-free-jwt"},
         )
         assert res.status_code == 200
         assert res.json() == {"reminded": True, "recipient_role": "client", "already_sent_recently": False}
-        notif_call = mock_req.call_args_list[4]
-        assert notif_call.args[1] == "notifications"
-        assert notif_call.kwargs["use_service_role"] is True
-        assert notif_call.kwargs["json_body"]["user_id"] == str(client_id)
-        assert notif_call.kwargs["json_body"]["category"] == "MEETING"
-        assert notif_call.kwargs["json_body"]["link_path"] == "/client/meetings"
-        assert "Priya S" in notif_call.kwargs["json_body"]["body"]
+        rpc_call = mock_req.call_args_list[1]
+        assert rpc_call.args == ("POST", "rpc/send_meeting_reminder")
+        assert rpc_call.kwargs["bearer_token"] == "real-free-jwt"
+        assert rpc_call.kwargs.get("use_service_role", False) is False
+        assert rpc_call.kwargs["json_body"] == {
+            "p_meeting_id": str(mtg_id),
+            "p_note": "Sharing agenda in 5 mins",
+        }
 
-    # 3. Client on INVITED selection sends reminder to freelancer; duplicate within same minute flags already_sent_recently
+    # 3. Client sends reminder; duplicate within 1-minute bucket returns already_sent_recently=True
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=client_id)
-    with (
-        patch("app.api.routes.collaboration.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
-        patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
-    ):
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
         mock_req.side_effect = [
             [{"id": str(client_id), "account_role": "client"}],
-            [{"id": str(mtg_id), "project_id": str(proj_id), "selection_id": str(sel_id), "title": "Kickoff Sync", "start_at": "2026-12-30T10:00:00Z", "timezone": "Asia/Kolkata", "status": "ACCEPTED"}],
-            [{"id": str(sel_id), "project_id": str(proj_id), "client_user_id": str(client_id), "freelancer_user_id": str(freelancer_id), "shared_project_title": "Bakery Website", "workflow_status": "INVITED"}],
-            [{"id": str(client_id), "display_name": "Aadav K"}],
-            [],  # ignored duplicate within 1-min bucket
+            {"reminded": True, "recipient_role": "freelancer", "already_sent_recently": True},
         ]
         res2 = TestClient(app).post(
             f"/api/v1/collab/meetings/{mtg_id}/remind",
@@ -349,7 +336,6 @@ def test_meeting_proposal_and_reminder_for_both_client_and_freelancer() -> None:
         )
         assert res2.status_code == 200
         assert res2.json() == {"reminded": True, "recipient_role": "freelancer", "already_sent_recently": True}
-        assert mock_req.call_args_list[4].kwargs["json_body"]["link_path"] == "/freelancer/meetings"
 
     # 4. Proposing meeting on DECLINED selection -> 409
     with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
@@ -368,7 +354,7 @@ def test_meeting_proposal_and_reminder_for_both_client_and_freelancer() -> None:
     with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
         mock_req.side_effect = [
             [{"id": str(client_id), "account_role": "client"}],
-            [{"id": str(mtg_id), "project_id": str(proj_id), "selection_id": str(sel_id), "status": "COMPLETED"}],
+            SupabaseRestError("Reminders can only be sent for proposed, rescheduled, or accepted meetings.", status_code=409),
         ]
         bad_rem = TestClient(app).post(
             f"/api/v1/collab/meetings/{mtg_id}/remind",

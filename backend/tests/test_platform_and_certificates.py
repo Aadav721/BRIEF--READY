@@ -649,12 +649,11 @@ def test_upserts_avoid_merge_duplicates_on_column_restricted_tables() -> None:
 
 
 def test_freelancer_direct_accept_open_opportunity_and_client_notification() -> None:
-    from unittest.mock import PropertyMock
+    from app.db.supabase_rest import SupabaseRestError
 
     app = create_app(settings=_test_settings())
     client_id = uuid4()
     freelancer_id = uuid4()
-    other_freelancer_id = uuid4()
     proj_id = uuid4()
     sel_id = uuid4()
 
@@ -674,51 +673,33 @@ def test_freelancer_direct_accept_open_opportunity_and_client_notification() -> 
             headers={"Authorization": "Bearer fake-token"},
         ).status_code == 403
 
-    # 3. Freelancer accepting project already assigned to another freelancer -> 409
+    # 3. Already assigned / declined project -> 409
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=freelancer_id)
-    with (
-        patch("app.api.routes.platform.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
-        patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
-    ):
+    with patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
         mock_req.side_effect = [
             [{"id": str(freelancer_id), "account_role": "freelancer", "display_name": "Aadav"}],
-            [{"user_id": str(freelancer_id), "display_name": "Aadav Dev"}],
-            [{"id": str(proj_id), "client_user_id": str(client_id), "title": "Bakery Site", "status": "ASSIGNED", "selected_freelancer_id": str(other_freelancer_id)}],
-            [],
+            SupabaseRestError("This project is no longer open for acceptance.", status_code=409),
         ]
         res_409 = TestClient(app).post(
             f"/api/v1/platform/opportunities/{proj_id}/accept",
             json={"note": ""},
-            headers={"Authorization": "Bearer fake-token"},
+            headers={"Authorization": "Bearer real-free-jwt"},
         )
         assert res_409.status_code == 409
 
-    # 4. Freelancer directly accepts OPEN project -> inserts selection, removes synthetic invite, accepts via JWT, notifies client
-    with (
-        patch("app.api.routes.platform.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
-        patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
-    ):
+    # 4. Freelancer directly accepts OPEN project via JWT-scoped RPC (no service-role key needed!)
+    with patch("app.api.routes.platform.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
         mock_req.side_effect = [
             [{"id": str(freelancer_id), "account_role": "freelancer", "display_name": "Aadav"}],
-            [{"user_id": str(freelancer_id), "display_name": "Aadav Dev"}],
-            [{
-                "id": str(proj_id),
-                "client_user_id": str(client_id),
-                "title": "GreenLeaf Bakery Site",
-                "description": "Responsive menu and cake ordering form.",
-                "required_skills": ["Next.js"],
-                "deadline": None,
-                "status": "OPEN",
-                "selected_freelancer_id": None,
-                "brief_approved": True,
-                "approved_brief_snapshot": {"project_title": "GreenLeaf Bakery Site"},
-            }],
-            [],  # no existing selection
-            [{"organization_name": "GreenLeaf"}],  # client_profiles
-            [{"id": str(sel_id), "workflow_status": "INVITED"}],  # insert selection
-            [],  # delete synthetic inv- notification
-            [{"id": str(sel_id), "workflow_status": "ACCEPTED", "shared_project_title": "GreenLeaf Bakery Site"}],  # PATCH via freelancer JWT
-            [{"id": "notif-1"}],  # PATCH client resp- notification
+            {
+                "selection": {
+                    "id": str(sel_id),
+                    "workflow_status": "ACCEPTED",
+                    "shared_project_title": "GreenLeaf Bakery Site",
+                },
+                "already_accepted": False,
+                "notified_client": True,
+            },
         ]
         res_ok = TestClient(app).post(
             f"/api/v1/platform/opportunities/{proj_id}/accept",
@@ -731,19 +712,12 @@ def test_freelancer_direct_accept_open_opportunity_and_client_notification() -> 
         assert body["already_accepted"] is False
         assert body["selection"]["workflow_status"] == "ACCEPTED"
 
-        # Verify step 7 patched with the freelancer's own JWT (NOT service role)
-        patch_call = mock_req.call_args_list[7]
-        assert patch_call.args[0] == "PATCH"
-        assert patch_call.kwargs["bearer_token"] == "real-free-jwt"
-        assert patch_call.kwargs.get("use_service_role", False) is False
-        assert patch_call.kwargs["json_body"]["workflow_status"] == "ACCEPTED"
-
-        # Verify client notification was enriched with freelancer's name and message
-        notif_call = mock_req.call_args_list[8]
-        assert notif_call.args[1] == "notifications"
-        assert notif_call.kwargs["use_service_role"] is True
-        assert notif_call.kwargs["json_body"]["title"] == "Freelancer Accepted Project"
-        assert "Aadav Dev" in notif_call.kwargs["json_body"]["body"]
-        assert "Happy to start today!" in notif_call.kwargs["json_body"]["body"]
-        assert notif_call.kwargs["json_body"]["link_path"] == "/client/projects"
+        rpc_call = mock_req.call_args_list[1]
+        assert rpc_call.args == ("POST", "rpc/accept_open_project_opportunity")
+        assert rpc_call.kwargs["bearer_token"] == "real-free-jwt"
+        assert rpc_call.kwargs.get("use_service_role", False) is False
+        assert rpc_call.kwargs["json_body"] == {
+            "p_project_id": str(proj_id),
+            "p_note": "Happy to start today!",
+        }
 
