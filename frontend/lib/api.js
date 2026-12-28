@@ -510,7 +510,7 @@ export async function createClientProject(payload, accessToken) {
     method: "POST",
     headers: authHeaders(accessToken, true),
     body: JSON.stringify(payload),
-    timeoutMs: 15000,
+    timeoutMs: 30000,
   });
 }
 
@@ -519,7 +519,7 @@ export async function updateClientProject(projectId, payload, accessToken) {
     method: "PATCH",
     headers: authHeaders(accessToken, true),
     body: JSON.stringify(payload),
-    timeoutMs: 15000,
+    timeoutMs: 30000,
   });
 }
 
@@ -687,7 +687,7 @@ export async function approveClientProjectBrief(projectId, payload, accessToken)
     method: "POST",
     headers: authHeaders(accessToken, true),
     body: JSON.stringify(payload ?? { publish_open: true }),
-    timeoutMs: 15000,
+    timeoutMs: 30000,
   });
 }
 
@@ -863,7 +863,7 @@ export async function requestBriefSuggestion(payload, accessToken) {
     method: "POST",
     headers: authHeaders(accessToken, true),
     body: JSON.stringify(payload),
-    timeoutMs: 25000,
+    timeoutMs: 40000,
   });
 }
 

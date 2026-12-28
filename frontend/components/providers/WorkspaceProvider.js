@@ -48,6 +48,13 @@ function createEmptyBriefDraft() {
   };
 }
 
+function cleanAiList(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((text) => normalizeEditableValue(text).trim())
+    .filter(Boolean);
+}
+
 function sanitizeHydratedBrief(brief = {}) {
   const merged = { ...createEmptyBriefDraft(), ...brief };
   const scalarFields = [
@@ -62,6 +69,27 @@ function sanitizeHydratedBrief(brief = {}) {
   ];
   for (const key of scalarFields) {
     merged[key] = normalizeEditableValue(merged[key]);
+  }
+  const listFields = [
+    "scope",
+    "features",
+    "functionalRequirements",
+    "contentRequirements",
+    "dependencies",
+    "technicalRequirements",
+    "technicalConstraints",
+    "milestones",
+    "acceptanceCriteria",
+    "testingRequirements",
+    "integrationRequirements",
+    "specialRequirements",
+  ];
+  for (const key of listFields) {
+    if (Array.isArray(merged[key])) {
+      merged[key] = merged[key].filter(
+        (item) => normalizeEditableValue(typeof item === "string" ? item : item?.text).trim().length > 0
+      );
+    }
   }
   return merged;
 }
@@ -247,12 +275,12 @@ export function WorkspaceProvider({ children }) {
         budget: "",
         constraints: normalizeEditableValue(brief.constraints),
         responsibilities: normalizeEditableValue(brief.responsibilities),
-        scope: (brief.scope ?? []).map((text, idx) => ({
+        scope: cleanAiList(brief.scope).map((text, idx) => ({
           id: `ai-scope-${idx}-${now}`,
           text,
           origin: "ai",
         })),
-        features: (
+        features: cleanAiList(
           Array.isArray(brief.features) && brief.features.length > 0
             ? brief.features
             : (analysis.confirmed_requirements ?? []).map((item) => item.requirement)
@@ -261,12 +289,12 @@ export function WorkspaceProvider({ children }) {
           text,
           origin: "ai",
         })),
-        contentRequirements: (brief.content_requirements ?? []).map((text, idx) => ({
+        contentRequirements: cleanAiList(brief.content_requirements).map((text, idx) => ({
           id: `ai-content-${idx}-${now}`,
           text,
           origin: "ai",
         })),
-        acceptanceCriteria: (brief.acceptance_criteria ?? []).map((text, idx) => ({
+        acceptanceCriteria: cleanAiList(brief.acceptance_criteria).map((text, idx) => ({
           id: `ai-accept-${idx}-${now}`,
           text,
           origin: "ai",
