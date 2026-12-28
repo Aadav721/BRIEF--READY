@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
-  Award,
   Bell,
   Calendar,
   CheckSquare,
@@ -77,7 +76,6 @@ const FREELANCER_SIDEBAR_LINKS = [
   { href: "/freelancer/meetings", label: "Meetings", icon: Calendar },
   { href: "/freelancer/notifications", label: "Notifications", icon: Bell },
   { href: "/freelancer/portfolio", label: "Portfolio Builder", icon: FolderKanban },
-  { href: "/freelancer/certificates", label: "Certificates", icon: Award },
   { href: "/freelancer/performance", label: "Performance", icon: TrendingUp },
   { href: "/freelancer/reviews", label: "Reviews", icon: Star },
   { href: "/freelancer/history", label: "Project History", icon: History },

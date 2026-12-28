@@ -5,11 +5,8 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  Award,
-  CheckCircle2,
   Compass,
   Eye,
-  FileText,
   Layers,
   ShieldCheck,
   Sparkles,
@@ -35,7 +32,6 @@ import {
   getFreelancerOnboardingStatus,
   getFreelancerProfile,
   listOpenOpportunities,
-  listOwnCertificates,
   listSelections,
   saveFreelancerProfile,
 } from "@/lib/api";
@@ -45,7 +41,6 @@ function FreelancerDashboardContent() {
   const idStatus = platformProfile?.identity_verification_status ?? "UNVERIFIED";
 
   const [profile, setProfile] = useState(null);
-  const [certs, setCerts] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [selections, setSelections] = useState([]);
   const [onboarding, setOnboarding] = useState(null);
@@ -62,16 +57,14 @@ function FreelancerDashboardContent() {
         setLoading(false);
         return;
       }
-      const [pRes, cRes, oRes, sRes, obRes] = await Promise.all([
+      const [pRes, oRes, sRes, obRes] = await Promise.all([
         getFreelancerProfile(token),
-        listOwnCertificates(token),
         listOpenOpportunities(token),
         listSelections(token),
         getFreelancerOnboardingStatus(token),
       ]);
       if (!active) return;
       if (pRes.ok) setProfile(pRes.data?.profile || null);
-      if (cRes.ok && Array.isArray(cRes.data?.certificates)) setCerts(cRes.data.certificates);
       if (oRes.ok && Array.isArray(oRes.data?.opportunities)) setOpportunities(oRes.data.opportunities);
       if (sRes.ok && Array.isArray(sRes.data?.selections)) setSelections(sRes.data.selections);
       if (obRes.ok && obRes.data?.steps) setOnboarding(obRes.data);
@@ -82,21 +75,10 @@ function FreelancerDashboardContent() {
     };
   }, [getAccessToken]);
 
-  const certCounts = certs.reduce(
-    (acc, c) => {
-      const st = String(c.verification_status || "PENDING").toLowerCase();
-      if (st in acc) acc[st] += 1;
-      return acc;
-    },
-    { verified: 0, pending: 0, rejected: 0, unverified: 0 }
-  );
-
   const onboardingPct = useMemo(() => {
     let done = 1; // Step 1 Account verified
     if (onboarding?.steps?.profile?.status === "COMPLETED") done += 1;
-    if (onboarding?.steps?.certificate?.status === "COMPLETED") done += 1;
-    if (onboarding?.steps?.verification?.status === "VERIFIED") done += 1;
-    return Math.round((done / 4) * 100);
+    return Math.round((done / 2) * 100);
   }, [onboarding]);
 
   const toggleVisibility = async () => {
@@ -143,8 +125,6 @@ function FreelancerDashboardContent() {
     user?.user_metadata?.full_name ||
     "Specialist";
 
-  const totalCerts = Math.max(1, certs.length);
-
   return (
     <div className="analysis-stack">
       {/* Executive Prism Hero + Floating 3D Nested Octahedron */}
@@ -158,8 +138,8 @@ function FreelancerDashboardContent() {
             Welcome back, <em>{greetingName}</em>
           </h2>
           <p className="wsc-hero__copy">
-            Elevate your verified portfolio, monitor certificate checks transparently, and deliver
-            cleanly on matched client assignments inside your isolated workspace.
+            Build your professional profile, explore matched client opportunities, and deliver
+            cleanly inside your isolated workspace.
           </p>
           <div className="wsc-hero__actions">
             <MagneticWrap>
@@ -188,7 +168,6 @@ function FreelancerDashboardContent() {
           </div>
           <div className="wsc-hero__meta">
             <span>IDENTITY · {idStatus}</span>
-            <span>{certs.length} CERTIFICATE(S)</span>
             <span>{opportunities.length} OPEN OPPORTUNITIES</span>
           </div>
         </div>
@@ -243,50 +222,6 @@ function FreelancerDashboardContent() {
             </div>
           </SpotlightCard>
         </StaggerItem>
-
-        <StaggerItem>
-          <SpotlightCard tilt tone="blue" className="wsc-kpi-card">
-            <div className="wsc-kpi-card__top">
-              <span className="wsc-kpi-card__label">Certificates</span>
-              <span className="wsc-kpi-card__icon wsc-kpi-card__icon--blue">
-                <Award size={16} />
-              </span>
-            </div>
-            <span className="wsc-kpi-card__value">
-              {loading ? <span className="ws-shimmer" style={{ width: 52, height: 36 }} /> : <AnimatedCounter value={certs.length} />}
-            </span>
-            <span className="wsc-kpi-card__hint">Stored in private buckets</span>
-            <div className="wsc-kpi-card__meter" aria-hidden="true">
-              <motion.span
-                initial={{ width: 0 }}
-                animate={{ width: certs.length > 0 ? `${Math.min(100, certs.length * 25)}%` : "8%" }}
-                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </div>
-          </SpotlightCard>
-        </StaggerItem>
-
-        <StaggerItem>
-          <SpotlightCard tilt tone="amber" className="wsc-kpi-card">
-            <div className="wsc-kpi-card__top">
-              <span className="wsc-kpi-card__label">Verified Badges</span>
-              <span className="wsc-kpi-card__icon wsc-kpi-card__icon--amber">
-                <CheckCircle2 size={16} />
-              </span>
-            </div>
-            <span className="wsc-kpi-card__value">
-              {loading ? <span className="ws-shimmer" style={{ width: 52, height: 36 }} /> : <AnimatedCounter value={certCounts.verified} />}
-            </span>
-            <span className="wsc-kpi-card__hint">Confirmed issuer records</span>
-            <div className="wsc-kpi-card__meter" aria-hidden="true">
-              <motion.span
-                initial={{ width: 0 }}
-                animate={{ width: certs.length > 0 ? `${Math.max(8, Math.round((certCounts.verified / totalCerts) * 100))}%` : "8%" }}
-                transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </div>
-          </SpotlightCard>
-        </StaggerItem>
       </StaggerGroup>
 
       {/* Orbital Stepper Timeline — Registration Progress */}
@@ -302,10 +237,10 @@ function FreelancerDashboardContent() {
             </div>
           </div>
           <Link
-            href={`/signup/freelancer?step=${onboarding?.next_incomplete_step ?? 2}`}
+            href="/signup/freelancer?step=2"
             className="btn btn--primary btn--sm"
           >
-            {onboarding?.all_submitted ? "Review Steps" : "Continue Setup"}
+            {onboarding?.steps?.profile?.status === "COMPLETED" ? "Review Profile" : "Continue Setup"}
           </Link>
         </div>
 
@@ -335,94 +270,22 @@ function FreelancerDashboardContent() {
               {onboarding?.steps?.profile?.status === "COMPLETED" ? "Edit Profile →" : "Complete Step 2 →"}
             </Link>
           </div>
-
-          <div className={`wsc-stepper__node ${onboarding?.steps?.certificate?.status === "COMPLETED" ? "is-done" : ""}`}>
-            <span className="wsc-stepper__idx">STAGE 03</span>
-            <strong>Certificate</strong>
-            <StatusBadge
-              label={onboarding?.steps?.certificate?.status === "COMPLETED" ? `Uploaded (${onboarding.steps.certificate.count})` : "Not Started"}
-              variant={onboarding?.steps?.certificate?.status === "COMPLETED" ? "connected" : "connecting"}
-              className="status-badge--compact"
-            />
-            <Link href="/signup/freelancer?step=3" className="inline-link" style={{ fontSize: "0.78rem", alignSelf: "flex-start" }}>
-              {onboarding?.steps?.certificate?.status === "COMPLETED" ? "Upload Another →" : "Complete Step 3 →"}
-            </Link>
-          </div>
-
-          <div className={`wsc-stepper__node ${onboarding?.steps?.verification?.status === "VERIFIED" ? "is-done" : ""}`}>
-            <span className="wsc-stepper__idx">STAGE 04</span>
-            <strong>Verification</strong>
-            <StatusBadge
-              label={onboarding?.steps?.verification?.status || "NOT_STARTED"}
-              variant={
-                onboarding?.steps?.verification?.status === "VERIFIED"
-                  ? "connected"
-                  : onboarding?.steps?.verification?.status === "PENDING"
-                    ? "connecting"
-                    : onboarding?.steps?.verification?.status === "REJECTED"
-                      ? "unavailable"
-                      : "neutral"
-              }
-              className="status-badge--compact"
-            />
-            <Link href="/freelancer/certificates" className="inline-link" style={{ fontSize: "0.78rem", alignSelf: "flex-start" }}>
-              View Details →
-            </Link>
-          </div>
         </div>
       </section>
 
-      {/* Dual Verification Status Panels + Real Breakdown Bar */}
-      <section className="verification-pair-grid" aria-label="Verification status overview">
-        <div className="card verification-indicator-card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Identity Verification</h2>
-              <p className="card-subtitle">Separate from certificate verification.</p>
-            </div>
-            <ShieldCheck size={18} style={{ color: "#6ef5eb" }} />
+      {/* Identity Verification Status */}
+      <section className="card verification-indicator-card" aria-label="Identity verification status">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Identity Verification</h2>
+            <p className="card-subtitle">Your personal account identity verification status.</p>
           </div>
-          <StatusBadge
-            label={idStatus}
-            variant={idStatus === "VERIFIED" ? "connected" : idStatus === "PENDING" ? "connecting" : "neutral"}
-          />
+          <ShieldCheck size={18} style={{ color: "#6ef5eb" }} />
         </div>
-
-        <div className="card verification-indicator-card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Certificate Verification</h2>
-              <p className="card-subtitle">Only Verified certificates display a Verified badge.</p>
-            </div>
-            <Link href="/freelancer/certificates" className="btn btn--secondary btn--sm">
-              Manage
-            </Link>
-          </div>
-          <div className="badge-row">
-            <StatusBadge label={`Verified: ${certCounts.verified}`} variant={certCounts.verified > 0 ? "connected" : "neutral"} className="status-badge--compact" />
-            <StatusBadge label={`Pending: ${certCounts.pending}`} variant="connecting" className="status-badge--compact" />
-            <StatusBadge label={`Unverified: ${certCounts.unverified}`} variant="neutral" className="status-badge--compact" />
-            {certCounts.rejected > 0 && (
-              <StatusBadge label={`Rejected: ${certCounts.rejected}`} variant="unavailable" className="status-badge--compact" />
-            )}
-          </div>
-          {certs.length > 0 && (
-            <div className="wsc-dist-bar" style={{ marginTop: "0.85rem" }} role="img" aria-label="Certificate status breakdown">
-              {certCounts.verified > 0 && (
-                <div className="wsc-dist-bar__seg" style={{ width: `${(certCounts.verified / totalCerts) * 100}%`, background: "#00d6c9" }} />
-              )}
-              {certCounts.pending > 0 && (
-                <div className="wsc-dist-bar__seg" style={{ width: `${(certCounts.pending / totalCerts) * 100}%`, background: "#f59e0b" }} />
-              )}
-              {certCounts.unverified > 0 && (
-                <div className="wsc-dist-bar__seg" style={{ width: `${(certCounts.unverified / totalCerts) * 100}%`, background: "#6f80a3" }} />
-              )}
-              {certCounts.rejected > 0 && (
-                <div className="wsc-dist-bar__seg" style={{ width: `${(certCounts.rejected / totalCerts) * 100}%`, background: "#f43f5e" }} />
-              )}
-            </div>
-          )}
-        </div>
+        <StatusBadge
+          label={idStatus}
+          variant={idStatus === "VERIFIED" ? "connected" : idStatus === "PENDING" ? "connecting" : "neutral"}
+        />
       </section>
 
       {/* Portal Quick Actions */}
@@ -445,21 +308,6 @@ function FreelancerDashboardContent() {
         </StaggerItem>
 
         <StaggerItem>
-          <Link href="/freelancer/certificates" className="workflow-card" style={{ height: "100%" }}>
-            <div className="workflow-card__icon workflow-card__icon--blue">
-              <FileText size={18} />
-            </div>
-            <h2 className="workflow-card__title">Certificates ({certs.length})</h2>
-            <p className="workflow-card__desc">
-              Upload PDF/PNG/JPEG certificates privately, inspect checks, and resubmit when needed.
-            </p>
-            <span className="workflow-card__link">
-              Open Verification Center <ArrowRight size={14} />
-            </span>
-          </Link>
-        </StaggerItem>
-
-        <StaggerItem>
           <div className="workflow-card" style={{ height: "100%" }}>
             <div className="workflow-card__icon workflow-card__icon--green">
               <Sparkles size={18} />
@@ -468,7 +316,7 @@ function FreelancerDashboardContent() {
             <p className="workflow-card__desc">
               {profile
                 ? profile.is_public
-                  ? "Your published profile and non-rejected certificate badges appear to clients."
+                  ? "Your published profile is visible to clients in Freelancer Discovery."
                   : "Your profile is currently hidden as a private draft."
                 : "Create your profile first to control client visibility."}
             </p>
@@ -578,16 +426,8 @@ export default function FreelancerDashboardPage() {
   return (
     <WorkspaceShell
       title="Freelancer Dashboard"
-      description="Manage your professional profile, verify certificates, control visibility, and explore client opportunities."
+      description="Manage your professional profile, control visibility, and explore client opportunities."
       breadcrumbs={[{ label: "Freelancer Dashboard" }]}
-      actions={
-        <MagneticWrap>
-          <Link href="/freelancer/certificates" className="btn btn--primary">
-            <Award size={16} />
-            <span>Manage Certificates</span>
-          </Link>
-        </MagneticWrap>
-      }
     >
       <RoleGuard requiredRole="freelancer">
         <FreelancerDashboardContent />

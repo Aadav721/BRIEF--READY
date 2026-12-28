@@ -60,7 +60,6 @@ test("isRouteActive accurately matches every Client and Freelancer sidebar route
     "/freelancer/meetings",
     "/freelancer/notifications",
     "/freelancer/portfolio",
-    "/freelancer/certificates",
     "/freelancer/performance",
     "/freelancer/reviews",
     "/freelancer/history",

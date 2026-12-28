@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import EditorialWordmark from "@/components/common/EditorialWordmark";
-import StatusBadge from "@/components/common/StatusBadge";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import CosmicScene3D from "@/components/visual/CosmicScene3D";
 import PasswordInput from "@/components/auth/PasswordInput";
@@ -16,26 +15,15 @@ import {
   getFreelancerOnboardingStatus,
   getFreelancerPhotoUrl,
   getFreelancerProfile,
-  listOwnCertificates,
   saveFreelancerProfile,
   selectAccountRole,
-  uploadCertificateWithProgress,
   uploadFreelancerPhoto,
 } from "@/lib/api";
 import { useAuth } from "@/components/providers/AuthProvider";
 
-const MAX_CERT_BYTES = 5 * 1024 * 1024;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-const ALLOWED_CERT_TYPES = new Set(["application/pdf", "image/png", "image/jpeg"]);
 const ALLOWED_PHOTO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const STEPS = ["1. Account", "2. Profile", "3. Certificate", "4. Verification"];
-
-function badgeVariant(status) {
-  if (status === "VERIFIED") return "connected";
-  if (status === "PENDING") return "connecting";
-  if (status === "REJECTED") return "unavailable";
-  return "neutral";
-}
+const STEPS = ["1. Account", "2. Profile"];
 
 function FreelancerSignupInner() {
   const router = useRouter();
@@ -46,7 +34,7 @@ function FreelancerSignupInner() {
     useAuth();
 
   const [step, setStep] = useState(
-    Number.isFinite(requestedStep) && requestedStep >= 1 && requestedStep <= 4 ? requestedStep : 1
+    Number.isFinite(requestedStep) && requestedStep >= 1 && requestedStep <= 2 ? requestedStep : 1
   );
   const [hydratedProgress, setHydratedProgress] = useState(false);
   const [error, setError] = useState("");
@@ -56,8 +44,6 @@ function FreelancerSignupInner() {
   const [confirmedEmail, setConfirmedEmail] = useState("");
   const [duplicateEmail, setDuplicateEmail] = useState(false);
   const [activeToken, setActiveToken] = useState(null);
-  const [uploadPct, setUploadPct] = useState(0);
-  const [uploadPhase, setUploadPhase] = useState("");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState(null);
 
   // Step 1
@@ -88,21 +74,6 @@ function FreelancerSignupInner() {
     portfolioDescription: "",
   });
 
-  // Step 3
-  const [certFile, setCertFile] = useState(null);
-  const [cert, setCert] = useState({
-    title: "",
-    issuingOrganization: "",
-    credentialId: "",
-    issueDate: "",
-    issuerUrl: "",
-  });
-
-  // Step 4
-  const [verificationResult, setVerificationResult] = useState(null);
-  const [savedCert, setSavedCert] = useState(null);
-  const [adminPersisted, setAdminPersisted] = useState(false);
-
   const resolveToken = useCallback(async () => activeToken || (await getAccessToken()), [activeToken, getAccessToken]);
 
   // Hydrate saved progress when an authenticated freelancer opens or refreshes /signup/freelancer.
@@ -127,10 +98,9 @@ function FreelancerSignupInner() {
         return;
       }
 
-      const [statusRes, profRes, certRes, photoRes] = await Promise.all([
+      const [statusRes, profRes, photoRes] = await Promise.all([
         getFreelancerOnboardingStatus(token),
         getFreelancerProfile(token),
-        listOwnCertificates(token),
         getFreelancerPhotoUrl(token),
       ]);
       if (cancelled) return;
@@ -168,17 +138,10 @@ function FreelancerSignupInner() {
         setPhotoPreviewUrl(photoRes.data.signed_url);
       }
 
-      if (certRes.ok) {
-        setAdminPersisted(Boolean(certRes.data?.admin_verification_persistence_enabled));
-        if (Array.isArray(certRes.data?.certificates) && certRes.data.certificates[0]) {
-          setSavedCert(certRes.data.certificates[0]);
-        }
-      }
-
-      if (Number.isFinite(requestedStep) && requestedStep >= 2 && requestedStep <= 4) {
-        setStep(requestedStep);
-      } else if (statusRes.ok && statusRes.data?.next_incomplete_step) {
-        setStep(statusRes.data.next_incomplete_step);
+      if (Number.isFinite(requestedStep) && requestedStep >= 2) {
+        setStep(2);
+      } else if (statusRes.ok && statusRes.data?.steps?.profile?.status === "COMPLETED") {
+        setStep(2);
       } else {
         setStep(2);
       }
@@ -399,97 +362,15 @@ function FreelancerSignupInner() {
         setPhotoFile(null);
       }
 
-      setNotice("Profile saved securely to Supabase PostgreSQL.");
-      setStep(3);
+      setNotice("Profile saved securely. Redirecting to your dashboard…");
+      router.push("/freelancer/dashboard");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleStep3 = async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    setError("");
-    setNotice("");
-
-    if (cert.title.trim().length < 2) {
-      setError("Please enter the certificate title.");
-      return;
-    }
-    if (cert.issuingOrganization.trim().length < 2) {
-      setError("Please enter the issuing organization.");
-      return;
-    }
-    if (!certFile) {
-      setError("Please select a PDF, PNG, or JPEG certificate file (max 5 MB).");
-      return;
-    }
-    if (certFile.size === 0) {
-      setError("The selected certificate file is empty (0 bytes). Please re-download or export a valid PDF, PNG, or JPEG file.");
-      return;
-    }
-    if (!ALLOWED_CERT_TYPES.has(certFile.type)) {
-      setError("Only PDF, PNG, and JPEG certificate files are allowed.");
-      return;
-    }
-    if (certFile.size > MAX_CERT_BYTES) {
-      setError("Certificate file exceeds the 5 MB limit.");
-      return;
-    }
-
-    setBusy(true);
-    setUploadPct(0);
-    setUploadPhase("uploading");
-    try {
-      const token = await resolveToken();
-      if (!token) {
-        setError("Session expired. Please sign in again.");
-        return;
-      }
-      const fd = new FormData();
-      fd.append("file", certFile);
-      fd.append("title", cert.title.trim());
-      fd.append("issuing_organization", cert.issuingOrganization.trim());
-      if (cert.credentialId.trim()) fd.append("credential_id", cert.credentialId.trim());
-      if (cert.issueDate) fd.append("issue_date", cert.issueDate);
-      if (cert.issuerUrl.trim()) fd.append("issuer_verification_url", cert.issuerUrl.trim());
-      fd.append("is_visible_on_profile", "true");
-
-      const res = await uploadCertificateWithProgress(fd, token, (pct, phase) => {
-        setUploadPct(pct);
-        setUploadPhase(phase);
-      });
-      if (!res.ok) {
-        setError(res.error || "Certificate upload or verification failed.");
-        return;
-      }
-
-      setVerificationResult(res.data);
-      setAdminPersisted(Boolean(res.data?.verification_record_persisted));
-      if (res.data?.certificate) {
-        setSavedCert(res.data.certificate);
-        setNotice("Certificate uploaded to private storage and analyzed.");
-      } else {
-        setNotice("Certificate analyzed and rejected by file integrity check — see reasons in Step 4.");
-      }
-      setCertFile(null);
-      setStep(4);
-    } finally {
-      setBusy(false);
-      setUploadPhase("");
     }
   };
 
   const clientRoleMismatch = Boolean(user && platformProfile?.account_role === "client");
   const unsetRoleSignedIn = Boolean(user && !profileLoading && !platformProfile?.account_role);
-  const currentStatus =
-    verificationResult?.analysis_report?.status_decision ||
-    savedCert?.verification_status ||
-    "NOT_STARTED";
-  const currentSummary =
-    verificationResult?.analysis_report?.summary ||
-    savedCert?.verification_summary ||
-    "No certificate submitted yet.";
 
   return (
     <main className="auth-page">
@@ -503,7 +384,7 @@ function FreelancerSignupInner() {
           <div className="auth-card__header">
             <h1 className="auth-card__title">Freelancer Registration</h1>
             <p className="auth-card__subtitle">
-              Create your account, save your professional profile, upload certificates privately, and track real verification status.
+              Create your account and set up your professional freelancer profile.
             </p>
           </div>
 
@@ -512,8 +393,7 @@ function FreelancerSignupInner() {
               const idxStep = idx + 1;
               const isCompleted =
                 (idxStep === 1 && Boolean(user && platformProfile?.account_role === "freelancer")) ||
-                (idxStep === 2 && Boolean(profile.headline && profile.specialization && profile.skillsText)) ||
-                (idxStep === 3 && Boolean(savedCert));
+                (idxStep === 2 && Boolean(profile.headline && profile.specialization && profile.skillsText));
               const clickable =
                 user && platformProfile?.account_role === "freelancer" && idxStep >= 2;
               return (
@@ -663,138 +543,13 @@ function FreelancerSignupInner() {
                   </div>
                   <div className="platform-inline-actions">
                     <button type="submit" className="btn btn--primary" disabled={busy}>
-                      {busy ? "Saving profile…" : "Save Profile & Continue"}
+                      {busy ? "Saving profile…" : "Save Profile & Finish"}
                     </button>
                     <Link href="/freelancer/dashboard" className="btn btn--ghost">
                       Save Later (Dashboard)
                     </Link>
                   </div>
                 </form>
-              )}
-
-              {step === 3 && (
-                <form className="auth-form" onSubmit={handleStep3} noValidate>
-                  <div className="brief-form-grid">
-                    <div className="form-group">
-                      <label htmlFor="fs-cert-title" className="form-label">Certificate title *</label>
-                      <input id="fs-cert-title" required className="text-input" value={cert.title} onChange={(e) => setCert({ ...cert, title: e.target.value })} disabled={busy} />
-                    </div>
-                    <div className="form-group">
-                      <label htmlFor="fs-cert-issuer" className="form-label">Issuing organization *</label>
-                      <input id="fs-cert-issuer" required className="text-input" value={cert.issuingOrganization} onChange={(e) => setCert({ ...cert, issuingOrganization: e.target.value })} disabled={busy} />
-                    </div>
-                    <div className="form-group">
-                      <label htmlFor="fs-cert-id" className="form-label">Certificate ID (optional)</label>
-                      <input id="fs-cert-id" className="text-input" value={cert.credentialId} onChange={(e) => setCert({ ...cert, credentialId: e.target.value })} disabled={busy} />
-                    </div>
-                    <div className="form-group">
-                      <label htmlFor="fs-cert-date" className="form-label">Issue date (optional)</label>
-                      <input id="fs-cert-date" type="date" className="text-input" value={cert.issueDate} onChange={(e) => setCert({ ...cert, issueDate: e.target.value })} disabled={busy} />
-                    </div>
-                    <div className="form-group brief-span-full">
-                      <label htmlFor="fs-cert-url" className="form-label">Official verification URL (https://, optional)</label>
-                      <input id="fs-cert-url" type="url" className="text-input" value={cert.issuerUrl} onChange={(e) => setCert({ ...cert, issuerUrl: e.target.value })} disabled={busy} />
-                    </div>
-                    <div className="form-group brief-span-full">
-                      <label htmlFor="fs-cert-file" className="form-label">Certificate file (PDF, PNG, JPEG — max 5 MB) *</label>
-                      <input
-                        id="fs-cert-file"
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg"
-                        className="text-input"
-                        onChange={(e) => {
-                          const picked = e.target.files?.[0] || null;
-                          if (picked && picked.size === 0) {
-                            setCertFile(null);
-                            setError("The selected certificate file is empty (0 bytes). Please re-download or export a valid PDF, PNG, or JPEG file.");
-                            e.target.value = "";
-                            return;
-                          }
-                          setError("");
-                          setCertFile(picked);
-                        }}
-                        disabled={busy}
-                      />
-                      {certFile && (
-                        <p className="card-subtitle" style={{ marginTop: "0.35rem" }}>
-                          Selected: {certFile.name} ({certFile.size >= 1024 * 1024 ? `${(certFile.size / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(certFile.size / 1024))} KB`})
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {busy && (
-                    <div className="upload-progress-wrap" role="status">
-                      <div className="progress-bar-track">
-                        <div className="progress-bar-fill" style={{ width: `${uploadPct}%` }} />
-                      </div>
-                      <p className="card-subtitle">
-                        {uploadPhase === "analyzing"
-                          ? "Upload complete — running integrity & text checks…"
-                          : `Uploading securely to private storage… ${uploadPct}%`}
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="platform-inline-actions">
-                    <button type="submit" className="btn btn--primary" disabled={busy}>
-                      {busy ? "Uploading & Verifying…" : "Upload & Analyze Certificate"}
-                    </button>
-                    <button type="button" className="btn btn--ghost" onClick={() => setStep(2)} disabled={busy}>
-                      ← Back to Profile
-                    </button>
-                    <Link href="/freelancer/dashboard" className="btn btn--ghost">
-                      Skip to Dashboard
-                    </Link>
-                  </div>
-                </form>
-              )}
-
-              {step === 4 && (
-                <div className="analysis-stack">
-                  <div className="card-header">
-                    <div>
-                      <h2 className="card-title">
-                        {verificationResult?.certificate?.title || savedCert?.title || "Certificate Verification Status"}
-                      </h2>
-                      <p className="card-subtitle">{currentSummary}</p>
-                    </div>
-                    <StatusBadge label={currentStatus} variant={badgeVariant(currentStatus)} />
-                  </div>
-
-                  {savedCert?.created_at && (
-                    <p className="card-subtitle">
-                      Submitted: {new Date(savedCert.created_at).toLocaleString()} · Submission #{savedCert.submission_number ?? 1}
-                    </p>
-                  )}
-
-                  {verificationResult?.analysis_report?.rejection_reason && (
-                    <div className="auth-alert auth-alert--error">
-                      <strong>Rejection reason:</strong> {verificationResult.analysis_report.rejection_reason}
-                    </div>
-                  )}
-
-                  <div className="notice-box notice-box--info">
-                    <p>
-                      Only verified certificates display a <strong>Verified</strong> badge. OCR text extraction is not proof of authenticity, and AI detection alone never rejects a certificate.
-                      {!adminPersisted && (
-                        <> Detailed server-side analysis records are awaiting backend verification configuration; your certificate and initial submission audit log are saved immediately in PostgreSQL.</>
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="platform-inline-actions">
-                    <button type="button" className="btn btn--primary" onClick={() => router.push("/freelancer/dashboard")}>
-                      Go to Freelancer Dashboard
-                    </button>
-                    <Link href="/freelancer/certificates" className="btn btn--secondary">
-                      Open Full Verification Center
-                    </Link>
-                    <button type="button" className="btn btn--ghost" onClick={() => setStep(3)}>
-                      Upload Another Certificate
-                    </button>
-                  </div>
-                </div>
               )}
             </>
           )}

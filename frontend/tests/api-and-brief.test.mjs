@@ -549,6 +549,11 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
   assert.doesNotMatch(freeProjectsSrc, /\/freelancer\/matches/);
 
   assert.doesNotMatch(shellSrc, /href:\s*"\/freelancer\/matches"|label:\s*"Smart Matches"/);
+  assert.doesNotMatch(shellSrc, /href:\s*"\/freelancer\/certificates"|label:\s*"Certificates"/);
+  const freeProfSrc = readFileSync(new URL("../app/freelancer/profile/page.js", import.meta.url), "utf8");
+  assert.doesNotMatch(freeProfSrc, /Certificate Verification|Manage Certificates|\/freelancer\/certificates/);
+  const freeDashSrc = readFileSync(new URL("../app/freelancer/dashboard/page.js", import.meta.url), "utf8");
+  assert.doesNotMatch(freeDashSrc, /Certificate Verification|Manage Certificates|\/freelancer\/certificates/);
 
   const freeNewRoutes = ["assistant", "planner", "portfolio", "performance", "messages", "notifications", "meetings", "history", "reviews"];
   for (const r of freeNewRoutes) {

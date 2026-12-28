@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -10,7 +9,6 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import {
   getFreelancerPhotoUrl,
   getFreelancerProfile,
-  listOwnCertificates,
   listSelections,
   saveFreelancerProfile,
   uploadFreelancerPhoto,
@@ -41,7 +39,6 @@ export default function FreelancerProfilePage() {
     experience: [],
     portfolio_items: [],
   });
-  const [certSummary, setCertSummary] = useState({ verified: 0, pending: 0, rejected: 0, unverified: 0 });
   const [invitations, setInvitations] = useState([]);
   const [photoFile, setPhotoFile] = useState(null);
   const [photoUrl, setPhotoUrl] = useState(null);
@@ -59,9 +56,8 @@ export default function FreelancerProfilePage() {
     (async () => {
       const token = await getAccessToken();
       if (!token || !active) return;
-      const [profRes, certRes, selRes, photoRes] = await Promise.all([
+      const [profRes, selRes, photoRes] = await Promise.all([
         getFreelancerProfile(token),
-        listOwnCertificates(token),
         listSelections(token),
         getFreelancerPhotoUrl(token),
       ]);
@@ -89,15 +85,6 @@ export default function FreelancerProfilePage() {
         });
       } else if (platformProfile?.display_name) {
         setForm((prev) => ({ ...prev, display_name: platformProfile.display_name }));
-      }
-
-      if (certRes.ok && Array.isArray(certRes.data?.certificates)) {
-        const counts = { verified: 0, pending: 0, rejected: 0, unverified: 0 };
-        certRes.data.certificates.forEach((c) => {
-          const st = String(c.verification_status || "PENDING").toLowerCase();
-          if (st in counts) counts[st] += 1;
-        });
-        setCertSummary(counts);
       }
 
       if (selRes.ok && Array.isArray(selRes.data?.selections)) {
@@ -175,57 +162,28 @@ export default function FreelancerProfilePage() {
   return (
     <WorkspaceShell
       title="Freelancer Profile"
-      description="Build your verified professional profile. Identity and certificate verifications are tracked separately."
+      description="Build your professional freelancer profile. Only real details you save are visible when published."
       breadcrumbs={[
         { label: "Freelancer Dashboard", href: "/freelancer/dashboard" },
         { label: "Freelancer Profile" },
       ]}
-      actions={
-        <Link href="/freelancer/certificates" className="btn btn--primary btn--sm">
-          Manage Certificates
-        </Link>
-      }
     >
       <RoleGuard requiredRole="freelancer">
         <div className="analysis-stack">
-          <section className="verification-pair-grid" aria-label="Verification status indicators">
-            <div className="card verification-indicator-card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Identity Verification</h2>
-                  <p className="card-subtitle">
-                    Verifying a certificate never automatically verifies your personal identity.
-                  </p>
-                </div>
-                <ShieldCheckIcon size={20} />
+          <section className="card verification-indicator-card" aria-label="Identity verification status">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">Identity Verification</h2>
+                <p className="card-subtitle">
+                  Your account identity verification status is tracked independently.
+                </p>
               </div>
-              <StatusBadge
-                label={idStatus}
-                variant={idStatus === "VERIFIED" ? "connected" : idStatus === "PENDING" ? "connecting" : "neutral"}
-              />
+              <ShieldCheckIcon size={20} />
             </div>
-
-            <div className="card verification-indicator-card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Certificate Verification</h2>
-                  <p className="card-subtitle">
-                    Upload PDF/PNG/JPEG certificates to begin verification review.
-                  </p>
-                </div>
-                <Link href="/freelancer/certificates" className="btn btn--secondary btn--sm">
-                  Upload / View
-                </Link>
-              </div>
-              <div className="badge-row">
-                <StatusBadge label={`Verified: ${certSummary.verified}`} variant={certSummary.verified > 0 ? "connected" : "neutral"} className="status-badge--compact" />
-                <StatusBadge label={`Pending: ${certSummary.pending}`} variant="connecting" className="status-badge--compact" />
-                <StatusBadge label={`Unverified: ${certSummary.unverified}`} variant="neutral" className="status-badge--compact" />
-                {certSummary.rejected > 0 && (
-                  <StatusBadge label={`Rejected: ${certSummary.rejected}`} variant="unavailable" className="status-badge--compact" />
-                )}
-              </div>
-            </div>
+            <StatusBadge
+              label={idStatus}
+              variant={idStatus === "VERIFIED" ? "connected" : idStatus === "PENDING" ? "connecting" : "neutral"}
+            />
           </section>
 
           {loading ? (

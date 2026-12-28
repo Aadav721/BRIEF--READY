@@ -128,7 +128,7 @@ test("Client signup, Freelancer signup, and ConfirmationPendingPanel enforce UX,
   assert.doesNotMatch(clientSrc, /selectAccountRole\("admin"/);
   assert.doesNotMatch(clientSrc, /dangerouslySetInnerHTML/);
 
-  // Freelancer signup preserves all 4 steps, resume logic, cert upload, error mapping & role isolation
+  // Freelancer signup preserves Account & Profile steps, resume logic, error mapping & role isolation (no Certificate/Verification steps)
   assert.match(freelancerSrc, /validateSignupFields/);
   assert.match(freelancerSrc, /mapSignupError\(signUpError,\s*"freelancer"\)/);
   assert.match(freelancerSrc, /<ConfirmationPendingPanel/);
@@ -136,7 +136,7 @@ test("Client signup, Freelancer signup, and ConfirmationPendingPanel enforce UX,
   assert.match(freelancerSrc, /\/onboarding\?intent=freelancer/);
   assert.match(freelancerSrc, /selectAccountRole\("freelancer"/);
   assert.match(freelancerSrc, /getFreelancerOnboardingStatus/);
-  assert.match(freelancerSrc, /uploadCertificateWithProgress/);
+  assert.doesNotMatch(freelancerSrc, /uploadCertificateWithProgress|3\. Certificate|4\. Verification/);
   assert.match(freelancerSrc, /handleAssignFreelancerNow/);
   assert.doesNotMatch(freelancerSrc, /selectAccountRole\("admin"/);
   assert.doesNotMatch(freelancerSrc, /dangerouslySetInnerHTML/);
