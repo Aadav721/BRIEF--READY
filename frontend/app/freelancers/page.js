@@ -73,10 +73,13 @@ export default function FreelancersDiscoveryPage() {
       ]}
       actions={
         accountRole === "client" ? (
-          <div className="ws-mode-tabs" role="tablist" aria-label="Freelancer discovery modes">
+          <div className="ws-mode-tabs" role="tablist" aria-label="Hiring options">
             <span className="ws-mode-tab is-active" role="tab" aria-selected="true">
-              Directory
+              Individual Freelancers
             </span>
+            <Link href="/client/teams" className="ws-mode-tab" role="tab" aria-selected="false">
+              Freelancer Teams
+            </Link>
             <Link href="/client/recommendations" className="ws-mode-tab" role="tab" aria-selected="false">
               AI Matches &amp; Compare
             </Link>

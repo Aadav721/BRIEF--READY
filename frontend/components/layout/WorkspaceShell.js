@@ -27,6 +27,7 @@ import {
   TrendingUp,
   User,
   Users,
+  UsersRound,
   X,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
@@ -61,6 +62,7 @@ const CLIENT_SIDEBAR_LINKS = [
     icon: Users,
     matchPaths: ["/client/recommendations"],
   },
+  { href: "/client/teams", label: "Find Teams", icon: UsersRound },
   { href: "/client/deliverables", label: "Deliverables & Reviews", icon: CheckSquare },
   { href: "/client/messages", label: "Messages & Files", icon: MessageSquare },
   { href: "/client/meetings", label: "Meetings", icon: Calendar },
@@ -72,6 +74,7 @@ const CLIENT_SIDEBAR_LINKS = [
 const FREELANCER_SIDEBAR_LINKS = [
   { href: "/freelancer/dashboard", label: "Overview", icon: LayoutGrid },
   { href: "/freelancer/projects", label: "Active Projects", icon: Layers },
+  { href: "/freelancer/teams", label: "My Teams", icon: UsersRound },
   { href: "/freelancer/assistant", label: "Project Assistant", icon: ScanSearch },
   { href: "/freelancer/planner", label: "Work Planner", icon: Calendar },
   { href: "/freelancer/messages", label: "Messages & Files", icon: MessageSquare },
