@@ -8,6 +8,7 @@ import {
   computeCoPilotProgressCounts,
   COPILOT_STAGES,
   exportCoPilotPlanMarkdown,
+  parseNumberedOptionInput,
   parseSseBuffer,
 } from "../lib/copilotApi.js";
 
@@ -128,4 +129,45 @@ test("STRICT PLACEMENT: BriefReadyCoPilot exists ONLY on the public homepage her
   assert.match(copilotSrc, /Your idea\. Our intelligence\. A clear path forward\./);
   assert.match(copilotSrc, /Analyse My Idea/);
   assert.match(copilotSrc, /START PROJECT EXECUTION/);
+});
+
+test("parseNumberedOptionInput resolves single, multi, skip, other, and custom text accurately", () => {
+  const opts = [
+    "Direct WhatsApp & phone buttons",
+    "Built-in forms & cart",
+    "Full backend database",
+    "Showcase menu only",
+  ];
+  assert.deepEqual(parseNumberedOptionInput("1", opts), {
+    kind: "options",
+    indices: [1],
+    answer: "Direct WhatsApp & phone buttons",
+  });
+  assert.deepEqual(parseNumberedOptionInput("1, 3", opts), {
+    kind: "options",
+    indices: [1, 3],
+    answer: "Direct WhatsApp & phone buttons; Full backend database",
+  });
+  assert.deepEqual(parseNumberedOptionInput("2 and 4", opts), {
+    kind: "options",
+    indices: [2, 4],
+    answer: "Built-in forms & cart; Showcase menu only",
+  });
+  assert.equal(parseNumberedOptionInput("5", opts).kind, "other");
+  assert.equal(parseNumberedOptionInput("skip", opts).kind, "skip");
+  // Never misinterpret custom text containing numbers as an option index.
+  assert.deepEqual(parseNumberedOptionInput("2 weeks with 500 users", opts), {
+    kind: "custom",
+    answer: "2 weeks with 500 users",
+  });
+  assert.deepEqual(parseNumberedOptionInput("9", opts), {
+    kind: "custom",
+    answer: "9",
+  });
+
+  const wizardSrc = readFileSync(new URL("../components/copilot/CoPilotQuestionWizard.js", import.meta.url), "utf8");
+  assert.match(wizardSrc, /parseNumberedOptionInput/);
+  assert.match(wizardSrc, /Continue/);
+  assert.match(wizardSrc, /Skip/);
+  assert.match(wizardSrc, /\(Recommended\)/);
 });

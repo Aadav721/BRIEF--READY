@@ -310,6 +310,87 @@ def test_conversation_revision_skip_reject_and_explain_and_sessions() -> None:
     assert "Protects" in r_exp.json()["explanation"]
 
 
+def test_clarification_batch_all_skipped_and_answered_reconciliation() -> None:
+    app = create_app(_settings())
+    tc = TestClient(app)
+
+    async def fake_init(_s, *, schema_cls, **_kw):
+        if schema_cls is CoPilotUnderstandDraft:
+            return _sample_understand(), "gemini-3.1-flash-lite"
+        if schema_cls is CoPilotGapsDraft:
+            return _sample_gaps(sufficient=False), "gemini-3.1-flash-lite"
+        return _sample_plan_and_recs(), "gemini-3.1-flash-lite"
+
+    with patch("app.services.ai.copilot_service._run_structured_gemini", side_effect=fake_init):
+        state = tc.post("/api/v1/copilot/analyze", json={"raw_input": "Build a website for Master Hotel restaurant."}).json()
+
+    q1_id = state["clarifications"][0]["id"]
+    q2_id = state["clarifications"][1]["id"]
+
+    # All-skipped batch avoids unnecessary Gemini call and marks questions SKIPPED.
+    r_skip_all = tc.post(
+        "/api/v1/copilot/converse",
+        json={
+            "session_state": state,
+            "action_type": "clarification_batch",
+            "clarification_answers": [
+                {"question_id": q1_id, "status": "SKIPPED"},
+                {"question_id": q2_id, "status": "SKIPPED"},
+            ],
+        },
+    )
+    assert r_skip_all.status_code == 200
+    assert all(q["status"] == "SKIPPED" for q in r_skip_all.json()["session_state"]["clarifications"])
+
+    # Answered batch reconciles all responses in a single Gemini call.
+    rev_draft = CoPilotRevisionDraft(
+        assistant_reply="Incorporated platform and pricing preferences.",
+        action_summary="Applied batched clarification answers",
+        changes_made=["Updated platform to Web application.", "Set listings to Free for now."],
+        summary=CoPilotSummary(**state["summary"]),
+        confirmed_requirements=[],
+        inferred_intentions=[],
+        unclear_requirements=[],
+        missing_requirements=[],
+        conflicts=[],
+        follow_up_questions=[],
+        new_recommendations=[],
+        sufficient_information=True,
+        overview="Master Hotel web app.",
+        problem_statement="Online presence needed.",
+        main_objectives=["Show menu and bookings"],
+        target_users=["Guests"],
+        core_features=["Menu showcase", "WhatsApp booking"],
+        technical_architecture="Next.js web app",
+        recommended_technologies=["Next.js"],
+        phases=[_DraftPhase(phase_number=1, title="Launch", goal="Ship", deliverables=["Site"], tasks=[])],
+        dependencies=[],
+        potential_challenges=[],
+        security_considerations=[],
+        testing_requirements=[],
+        expected_deliverables=["Restaurant website"],
+        completion_criteria=["Live menu and contact buttons"],
+    )
+    with patch("app.services.ai.copilot_service._run_structured_gemini", new=AsyncMock(return_value=(rev_draft, "gemini-3.1-flash-lite"))) as mock_gem:
+        r_batch = tc.post(
+            "/api/v1/copilot/converse",
+            json={
+                "session_state": state,
+                "action_type": "clarification_batch",
+                "clarification_answers": [
+                    {"question_id": q1_id, "answer": "Web application", "status": "ANSWERED"},
+                    {"question_id": q2_id, "answer": "Free for now", "status": "ANSWERED"},
+                ],
+            },
+        )
+    assert r_batch.status_code == 200
+    assert mock_gem.call_count == 1
+    next_s = r_batch.json()["session_state"]
+    assert next_s["clarifications"][0]["answer"] == "Web application"
+    assert next_s["clarifications"][1]["answer"] == "Free for now"
+    assert next_s["plan"]["version"] == 2
+
+
 def test_execution_honesty_unsupported_external_actions_and_deliverable_revision() -> None:
     assert detect_unsupported_external_action("Deploy this directly to AWS production") is not None
     assert detect_unsupported_external_action("Push to GitHub remote repository") is not None

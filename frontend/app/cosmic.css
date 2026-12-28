@@ -2956,3 +2956,221 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Numbered Step-by-Step Clarification Wizard (1/N -> 2/N -> ... -> N/N)
+   -------------------------------------------------------------------------- */
+.cp-waiting-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.25rem;
+  font-size: 0.84rem;
+  color: var(--cx-text-muted);
+}
+
+.cp-wizard {
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(14, 17, 26, 0.94);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.cp-wizard__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.95rem 1.05rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.cp-wizard__title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  flex: 1;
+}
+
+.cp-wizard__qicon {
+  margin-top: 2px;
+  color: #93c5fd;
+  flex-shrink: 0;
+}
+
+.cp-wizard__question {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: #f8fafc;
+  line-height: 1.4;
+}
+
+.cp-wizard__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.cp-wizard__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cx-text-muted);
+  cursor: pointer;
+}
+
+.cp-wizard__icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.cp-wizard__icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cp-wizard__counter {
+  min-width: 2.2rem;
+  text-align: center;
+  font-family: var(--cx-font-mono);
+  font-size: 0.74rem;
+  color: var(--cx-text-soft);
+}
+
+.cp-wizard__body {
+  padding: 0.75rem 1.05rem 0.95rem;
+}
+
+.cp-wizard__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.cp-wizard__opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.56rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cp-wizard__opt:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cp-wizard__opt.is-selected {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.cp-wizard__opt--other {
+  cursor: text;
+}
+
+.cp-wizard__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: var(--cx-font-mono);
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.cp-wizard__opt.is-selected .cp-wizard__num {
+  background: rgba(59, 130, 246, 0.35);
+  border-color: rgba(147, 197, 253, 0.65);
+  color: #ffffff;
+}
+
+.cp-wizard__opt-text {
+  line-height: 1.4;
+}
+
+.cp-wizard__rec {
+  font-style: normal;
+  color: #cbd5e1;
+  font-weight: 500;
+}
+
+.cp-wizard__other-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  font-family: var(--cx-font-sans);
+  font-size: 0.88rem;
+  padding: 0.1rem 0;
+}
+
+.cp-wizard__other-input::placeholder {
+  color: #94a3b8;
+}
+
+.cp-wizard__other-input:focus {
+  outline: none;
+}
+
+.cp-wizard__error {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  color: #fda4af;
+}
+
+.cp-wizard__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.cp-wizard__continue {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.cp-wizard__continue:hover:not(:disabled) {
+  background: #3b82f6;
+}
+
+.cp-q-summary-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}

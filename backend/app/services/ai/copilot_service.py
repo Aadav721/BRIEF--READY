@@ -840,6 +840,36 @@ async def converse_and_revise(
                 q.status = "ANSWERED"
                 user_action_desc = f"Answered clarification question '{q.question}': {q.answer}"
                 break
+    elif req.action_type == "clarification_batch" and req.clarification_answers:
+        by_id = {q.id: q for q in state.clarifications}
+        answered_lines: list[str] = []
+        skipped_count = 0
+        for item in req.clarification_answers:
+            q = by_id.get(item.question_id)
+            if not q:
+                continue
+            if item.status == "SKIPPED":
+                q.status = "SKIPPED"
+                skipped_count += 1
+            elif item.answer.strip():
+                q.answer = item.answer.strip()[:1500]
+                q.status = "ANSWERED"
+                answered_lines.append(f"- {q.question} -> {q.answer}")
+        if not answered_lines:
+            state.status = compute_copilot_status(state)
+            state.updated_at = now
+            return CoPilotConverseResponse(
+                assistant_reply=f"Skipped {skipped_count} question(s) — leaving those details unresolved rather than assuming answers.",
+                action_summary="Skipped clarification questions",
+                changes_made=[f"Skipped {skipped_count} clarification question(s)."],
+                session_state=state,
+            )
+        user_action_desc = (
+            "The user answered the following clarification questions in sequence. "
+            "Incorporate ALL of them consistently across summary, confirmed_requirements, "
+            "architecture, recommended_technologies, phases, tasks, and deliverables:\n"
+            + "\n".join(answered_lines)
+        )
     elif req.action_type == "recommendation_decision" and req.recommendation_id:
         for rec in state.recommendations:
             if rec.id == req.recommendation_id:

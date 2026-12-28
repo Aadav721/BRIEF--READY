@@ -361,6 +361,41 @@ export function exportCoPilotPlanMarkdown(session) {
   return `${lines.join("\n").trim()}\n`;
 }
 
+/**
+ * Resolve a user's numbered entry (e.g. "1", "2", "1, 3", "1 and 3"), "skip",
+ * or free-text answer against the active clarification question's options.
+ */
+export function parseNumberedOptionInput(rawInput, suggestedAnswers = []) {
+  const trimmed = String(rawInput || "").trim();
+  if (!trimmed) return { kind: "empty", answer: "" };
+  if (/^skip$/i.test(trimmed)) return { kind: "skip", answer: "" };
+
+  const count = Array.isArray(suggestedAnswers) ? suggestedAnswers.length : 0;
+  if (count > 0 && /^\d+(?:\s*(?:,|and|\s)\s*\d+)*$/i.test(trimmed)) {
+    const nums = trimmed
+      .split(/\s*(?:,|and|\s)\s*/i)
+      .filter(Boolean)
+      .map((n) => Number.parseInt(n, 10));
+
+    // Selecting the "Other (write your answer)" index focuses custom text entry.
+    if (nums.length === 1 && nums[0] === count + 1) {
+      return { kind: "other", indices: [count + 1], answer: "" };
+    }
+
+    const validUnique = [...new Set(nums)].filter((n) => Number.isInteger(n) && n >= 1 && n <= count);
+    if (validUnique.length === nums.length && validUnique.length > 0) {
+      const selected = validUnique.map((n) => suggestedAnswers[n - 1]);
+      return {
+        kind: "options",
+        indices: validUnique,
+        answer: selected.join("; "),
+      };
+    }
+  }
+
+  return { kind: "custom", answer: trimmed };
+}
+
 export function loadStoredCoPilotSessions() {
   if (typeof window === "undefined") return [];
   try {

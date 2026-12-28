@@ -30,10 +30,12 @@ import {
   explainCoPilotRecommendation,
   loadStoredCoPilotSessions,
   MAX_COPILOT_INPUT_CHARS,
+  parseNumberedOptionInput,
   saveStoredCoPilotSessions,
   streamCoPilotAnalysis,
 } from "@/lib/copilotApi";
 import CoPilotStages from "@/components/copilot/CoPilotStages";
+import CoPilotQuestionWizard from "@/components/copilot/CoPilotQuestionWizard";
 import CoPilotPlanView from "@/components/copilot/CoPilotPlanView";
 import CoPilotExecutionView from "@/components/copilot/CoPilotExecutionView";
 
@@ -62,7 +64,8 @@ export default function BriefReadyCoPilot() {
   const [execError, setExecError] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
   const [chatMessage, setChatMessage] = useState("");
-  const [customAnswers, setCustomAnswers] = useState({});
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [draftAnswers, setDraftAnswers] = useState({});
   const [modifyDrafts, setModifyDrafts] = useState({});
   const [editingRecId, setEditingRecId] = useState("");
   const [editingSummary, setEditingSummary] = useState(false);
@@ -151,6 +154,8 @@ export default function BriefReadyCoPilot() {
     setActiveTab("overview");
     setEditingSummary(false);
     setSummaryForm(null);
+    setQuestionIndex(0);
+    setDraftAnswers({});
   };
 
   const handleSelectSession = (id) => {
@@ -163,6 +168,8 @@ export default function BriefReadyCoPilot() {
     setActionError("");
     setExecError("");
     setEditingSummary(false);
+    setQuestionIndex(0);
+    setDraftAnswers({});
     setActiveTab("overview");
   };
 
@@ -225,8 +232,15 @@ export default function BriefReadyCoPilot() {
     }
 
     upsertSession(result.sessionState);
+    setQuestionIndex(0);
+    setDraftAnswers({});
     setActiveTab("overview");
-    flashNotice("Analysis complete — review your summary, clarifications, and recommendations.");
+    const qCount = (result.sessionState.clarifications || []).filter((q) => q.status === "PENDING").length;
+    flashNotice(
+      qCount > 0
+        ? `Asking ${qCount} question${qCount === 1 ? "" : "s"} — enter an option number or click an answer below.`
+        : "Analysis complete — review your summary, recommendations, and project plan."
+    );
   };
 
   const runConverse = async (payload, successMsg) => {
@@ -253,6 +267,36 @@ export default function BriefReadyCoPilot() {
     }
   };
 
+  const handleFinishClarificationBatch = async (answersMap) => {
+    if (!activeSession) return;
+    const entries = Object.values(answersMap || {});
+    if (entries.length === 0) return;
+    setDraftAnswers({});
+    setQuestionIndex(0);
+    await runConverse(
+      {
+        action_type: "clarification_batch",
+        clarification_answers: entries.map((e) => ({
+          question_id: e.question_id,
+          answer: e.answer || "",
+          status: e.status === "SKIPPED" ? "SKIPPED" : "ANSWERED",
+        })),
+      },
+      "All answers applied — project plan updated!"
+    );
+  };
+
+  const handleSkipAllRemaining = async () => {
+    if (!activeSession) return;
+    const nextDrafts = { ...draftAnswers };
+    for (const q of activeSession.clarifications || []) {
+      if (!nextDrafts[q.id] && q.status === "PENDING") {
+        nextDrafts[q.id] = { question_id: q.id, answer: "", status: "SKIPPED" };
+      }
+    }
+    await handleFinishClarificationBatch(nextDrafts);
+  };
+
   const handleChatSend = async (e) => {
     e.preventDefault();
     const text = chatMessage.trim();
@@ -264,21 +308,41 @@ export default function BriefReadyCoPilot() {
       handleApproveAndExecute();
       return;
     }
+
+    // If the user types a bare number (e.g. "1", "2", "1, 3") or "skip" while a question
+    // wizard is awaiting input, apply it straight to the active question and advance!
+    const questions = activeSession.clarifications || [];
+    const currentQ = questions[questionIndex];
+    if (currentQ && !draftAnswers[currentQ.id] && currentQ.status === "PENDING") {
+      const parsed = parseNumberedOptionInput(text, currentQ.suggested_answers || []);
+      if (parsed.kind === "options" || parsed.kind === "skip") {
+        const nextDrafts = {
+          ...draftAnswers,
+          [currentQ.id]: {
+            question_id: currentQ.id,
+            status: parsed.kind === "skip" ? "SKIPPED" : "ANSWERED",
+            answer: parsed.kind === "skip" ? "" : parsed.answer,
+          },
+        };
+        setDraftAnswers(nextDrafts);
+        let nextIdx = -1;
+        for (let i = questionIndex + 1; i < questions.length; i += 1) {
+          if (!nextDrafts[questions[i].id] && questions[i].status === "PENDING") {
+            nextIdx = i;
+            break;
+          }
+        }
+        if (nextIdx >= 0) {
+          setQuestionIndex(nextIdx);
+          flashNotice(`Recorded option ${parsed.kind === "skip" ? "(skipped)" : parsed.indices.join(", ")} — showing question ${nextIdx + 1}/${questions.length}.`);
+        } else {
+          await handleFinishClarificationBatch(nextDrafts);
+        }
+        return;
+      }
+    }
+
     await runConverse({ action_type: "chat", message: text });
-  };
-
-  const handleAnswerQuestion = async (question, answerText) => {
-    const clean = String(answerText || "").trim();
-    if (!clean) return;
-    setCustomAnswers((prev) => ({ ...prev, [question.id]: "" }));
-    await runConverse(
-      { action_type: "clarification_answer", question_id: question.id, message: clean },
-      "Answer incorporated — project plan updated."
-    );
-  };
-
-  const handleSkipQuestion = async (question) => {
-    await runConverse({ action_type: "skip_question", question_id: question.id });
   };
 
   const handleRecDecision = async (rec, decision, note = "") => {
@@ -885,12 +949,38 @@ export default function BriefReadyCoPilot() {
                               <p>{turn.message}</p>
                             </div>
                           ))}
+                          {counts.pendingClarifications > 0 && (
+                            <div className="cp-waiting-note" role="status">
+                              <span>Asking {(activeSession.clarifications || []).length} question{(activeSession.clarifications || []).length === 1 ? "" : "s"}</span>
+                              <span>Waiting for user input…</span>
+                            </div>
+                          )}
                         </div>
+
+                        {(activeSession.clarifications || []).length > 0 && counts.pendingClarifications > 0 && (
+                          <div style={{ marginBottom: "0.75rem" }}>
+                            <CoPilotQuestionWizard
+                              questions={activeSession.clarifications || []}
+                              activeIndex={questionIndex}
+                              draftAnswers={draftAnswers}
+                              busy={busy}
+                              onIndexChange={setQuestionIndex}
+                              onRecordDraft={setDraftAnswers}
+                              onFinishBatch={handleFinishClarificationBatch}
+                              onSkipAllRemaining={handleSkipAllRemaining}
+                            />
+                          </div>
+                        )}
+
                         <form className="cp-inline-form" onSubmit={handleChatSend}>
                           <input
                             type="text"
                             className="cp-input"
-                            placeholder="Follow up naturally: 'Add online payment', 'Switch to mobile app', 'Make it simpler', 'Start execution'…"
+                            placeholder={
+                              counts.pendingClarifications > 0
+                                ? "Enter option number (e.g. 1 or 1, 2), 'skip', or type a follow-up…"
+                                : "Follow up naturally: 'Add online payment', 'Switch to mobile app', 'Make it simpler', 'Start execution'…"
+                            }
                             value={chatMessage}
                             onChange={(e) => setChatMessage(e.target.value)}
                             disabled={busy}
@@ -904,7 +994,7 @@ export default function BriefReadyCoPilot() {
                     </div>
                   )}
 
-                  {/* TAB 2: Intelligent Clarification Engine */}
+                  {/* TAB 2: Intelligent Clarification Engine (Numbered Step-by-Step Wizard) */}
                   {activeTab === "clarify" && (
                     <div className="cp-section-stack">
                       <div className="cp-card">
@@ -912,7 +1002,7 @@ export default function BriefReadyCoPilot() {
                         <p className="cp-muted">
                           {activeSession.sufficient_information && counts.pendingClarifications === 0
                             ? "You already supplied sufficient information to proceed directly to your project plan."
-                            : "Select a suggested answer, write your own response, or skip optional questions."}
+                            : `Asking ${(activeSession.clarifications || []).length} question(s) — pick a numbered option, press 1–9, type a number (e.g. 1 or 1, 2), or write your own answer.`}
                         </p>
                       </div>
 
@@ -921,62 +1011,51 @@ export default function BriefReadyCoPilot() {
                           <p className="cp-muted">No additional clarifications required right now.</p>
                         </div>
                       ) : (
-                        (activeSession.clarifications || []).map((q, idx) => (
-                          <div key={q.id} className={`cp-card cp-q-card is-${String(q.status).toLowerCase()}`}>
-                            <div className="cp-row-between">
-                              <span className="cp-micro">QUESTION {idx + 1} · {q.related_area} · {q.priority}{q.optional ? " · OPTIONAL" : ""}</span>
-                              <span className={`cp-status-chip cp-status-chip--${String(q.status).toLowerCase()}`}>{q.status}</span>
-                            </div>
-                            <h4 className="cp-card-heading" style={{ marginTop: "0.35rem" }}>{q.question}</h4>
-                            {q.why_it_matters && <p className="cp-muted">{q.why_it_matters}</p>}
+                        <>
+                          <CoPilotQuestionWizard
+                            questions={activeSession.clarifications || []}
+                            activeIndex={questionIndex}
+                            draftAnswers={draftAnswers}
+                            busy={busy}
+                            onIndexChange={setQuestionIndex}
+                            onRecordDraft={setDraftAnswers}
+                            onFinishBatch={handleFinishClarificationBatch}
+                            onSkipAllRemaining={handleSkipAllRemaining}
+                          />
 
-                            {q.status === "ANSWERED" && q.answer && (
-                              <p className="cp-answer-echo">Your answer: <strong>{q.answer}</strong></p>
-                            )}
-
-                            {q.suggested_answers?.length > 0 && (
-                              <div className="cp-chip-row" style={{ marginTop: "0.55rem" }}>
-                                {q.suggested_answers.map((opt) => (
-                                  <button
-                                    key={opt}
-                                    type="button"
-                                    className="cp-suggest-chip"
-                                    disabled={busy}
-                                    onClick={() => handleAnswerQuestion(q, opt)}
-                                  >
-                                    {opt}
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-
-                            <form
-                              className="cp-inline-form"
-                              style={{ marginTop: "0.65rem" }}
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                handleAnswerQuestion(q, customAnswers[q.id]);
-                              }}
-                            >
-                              <input
-                                type="text"
-                                className="cp-input"
-                                placeholder={q.status === "ANSWERED" ? "Modify your answer…" : "Or enter a custom answer…"}
-                                value={customAnswers[q.id] || ""}
-                                onChange={(e) => setCustomAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                                disabled={busy}
-                              />
-                              <button type="submit" className="cp-btn cp-btn--secondary cp-btn--sm" disabled={busy || !(customAnswers[q.id] || "").trim()}>
-                                Submit
-                              </button>
-                              {q.status === "PENDING" && (
-                                <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" disabled={busy} onClick={() => handleSkipQuestion(q)}>
-                                  Skip
-                                </button>
-                              )}
-                            </form>
+                          <div className="cp-card">
+                            <h4 className="cp-card-heading">All Questions Overview (Click any to jump)</h4>
+                            <ul className="cp-task-list">
+                              {(activeSession.clarifications || []).map((q, idx) => {
+                                const draft = draftAnswers[q.id];
+                                const statusLabel = draft ? draft.status : q.status;
+                                const answerText = draft ? draft.answer : q.answer;
+                                return (
+                                  <li key={q.id} className="cp-task-item">
+                                    <button
+                                      type="button"
+                                      className="cp-q-summary-btn"
+                                      onClick={() => setQuestionIndex(idx)}
+                                    >
+                                      <span>
+                                        <span className="cp-stage-num">Q{idx + 1}</span>{" "}
+                                        <strong>{q.question}</strong>
+                                      </span>
+                                      <span className={`cp-status-chip cp-status-chip--${String(statusLabel).toLowerCase()}`}>
+                                        {statusLabel}
+                                      </span>
+                                    </button>
+                                    {answerText && (
+                                      <p className="cp-micro" style={{ marginTop: "0.2rem" }}>
+                                        Answer: {answerText}
+                                      </p>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
                           </div>
-                        ))
+                        </>
                       )}
                     </div>
                   )}

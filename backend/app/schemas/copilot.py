@@ -375,6 +375,14 @@ class CoPilotSummaryEditInput(BaseModel):
     constraints: list[str] | None = Field(default=None, max_length=15)
 
 
+class CoPilotClarificationAnswerItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(..., min_length=1, max_length=80)
+    answer: str = Field(default="", max_length=1500)
+    status: Literal["ANSWERED", "SKIPPED"] = "ANSWERED"
+
+
 class CoPilotConverseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -383,12 +391,16 @@ class CoPilotConverseRequest(BaseModel):
     action_type: Literal[
         "chat",
         "clarification_answer",
+        "clarification_batch",
         "skip_question",
         "edit_summary",
         "recommendation_decision",
         "revise_plan",
     ] = "chat"
     question_id: str | None = Field(default=None, max_length=80)
+    clarification_answers: list[CoPilotClarificationAnswerItem] | None = Field(
+        default=None, max_length=20
+    )
     recommendation_id: str | None = Field(default=None, max_length=80)
     recommendation_decision: Literal["ACCEPT", "REJECT", "MODIFY"] | None = None
     recommendation_note: str = Field(default="", max_length=600)
