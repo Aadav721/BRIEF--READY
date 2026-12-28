@@ -86,6 +86,7 @@ export default function BriefReadyCoPilot({ variant = "hero", roleContext = "vis
 
   const abortRef = useRef(null);
   const hydratedRef = useRef(false);
+  const lastWarmupRef = useRef(0);
 
   useEffect(() => {
     setMounted(true);
@@ -107,9 +108,15 @@ export default function BriefReadyCoPilot({ variant = "hero", roleContext = "vis
     saveStoredCoPilotSessions(sessions);
   }, [sessions]);
 
-  // Escape minimizes overlay without discarding session state.
+  // Escape minimizes overlay without discarding session state, and silently warms backend/TLS.
   useEffect(() => {
     if (!open) return undefined;
+    const now = Date.now();
+    const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim().replace(/\/+$/, "");
+    if (base && now - lastWarmupRef.current > 60000) {
+      lastWarmupRef.current = now;
+      fetch(`${base}/health`, { method: "GET", cache: "no-store" }).catch(() => {});
+    }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e) => {

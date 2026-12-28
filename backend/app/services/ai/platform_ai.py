@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import weakref
 from datetime import date, datetime, timezone
 from typing import Any, TypeVar
 
@@ -34,6 +35,63 @@ from app.services.ai.base import (
 logger = logging.getLogger("briefready.ai.platform")
 T = TypeVar("T", bound=BaseModel)
 
+# Warm caches so repeat AI requests avoid rebuilding schemas and TLS pools.
+_SCHEMA_CACHE: dict[type[BaseModel], Any] = {}
+_LOOP_CLIENTS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[tuple[str, int], Any]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _supports_thinking_budget(model: str) -> bool:
+    low = model.lower()
+    return "gemini-2.5" in low or "gemini-3" in low
+
+
+def _get_cached_genai_client(
+    genai_mod: Any,
+    types_mod: Any,
+    *,
+    api_key: str,
+    timeout_s: int,
+    cache_enabled: bool,
+) -> Any:
+    if not cache_enabled:
+        return genai_mod.Client(
+            api_key=api_key,
+            http_options=types_mod.HttpOptions(timeout=int(timeout_s * 1000)),
+        )
+    loop = asyncio.get_running_loop()
+    bucket = _LOOP_CLIENTS.get(loop)
+    if bucket is None:
+        bucket = {}
+        _LOOP_CLIENTS[loop] = bucket
+    cache_key = (api_key, timeout_s)
+    client = bucket.get(cache_key)
+    if client is None:
+        client = genai_mod.Client(
+            api_key=api_key,
+            http_options=types_mod.HttpOptions(timeout=int(timeout_s * 1000)),
+        )
+        bucket[cache_key] = client
+    return client
+
+
+def _get_cached_response_schema(
+    transformers_mod: Any,
+    types_mod: Any,
+    strip_fn: Any,
+    api_client: Any,
+    schema_cls: type[T],
+) -> Any:
+    cached = _SCHEMA_CACHE.get(schema_cls)
+    if cached is not None:
+        return cached
+    raw_schema = transformers_mod.t_schema(api_client, schema_cls)
+    cleaned = strip_fn(raw_schema.model_dump(exclude_none=True))
+    resp_schema = types_mod.Schema.model_validate(cleaned)
+    _SCHEMA_CACHE[schema_cls] = resp_schema
+    return resp_schema
+
 
 def _require_gemini_creds(settings: Settings) -> tuple[str, str, int]:
     key = settings.gemini_api_key.get_secret_value().strip() if settings.gemini_api_key else ""
@@ -52,8 +110,12 @@ async def _run_structured_gemini(
     prompt: str,
     schema_cls: type[T],
     max_output_tokens: int = 2500,
+    thinking_budget: int | None = 0,
+    attempt_timeout_seconds: float | None = None,
+    max_retries: int = 1,
 ) -> tuple[T, str]:
     api_key, model, timeout_s = _require_gemini_creds(settings)
+    per_attempt_timeout = float(attempt_timeout_seconds if attempt_timeout_seconds is not None else min(timeout_s, 22.0))
     # Lazy-import google-genai so startup stays fast and lightweight on constrained hosts.
     from google import genai
     from google.genai import _transformers
@@ -62,42 +124,86 @@ async def _run_structured_gemini(
 
     from app.services.ai.gemini_provider import _strip_additional_properties
 
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
-    )
-    try:
-        async with client.aio as aio_client:
-            raw_schema = _transformers.t_schema(aio_client._api_client, schema_cls)
-            cleaned = _strip_additional_properties(raw_schema.model_dump(exclude_none=True))
-            resp_schema = types.Schema.model_validate(cleaned)
-            cfg = types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                response_mime_type="application/json",
-                response_schema=resp_schema,
-                max_output_tokens=max_output_tokens,
-            )
-            response = await asyncio.wait_for(
-                aio_client.models.generate_content(model=model, contents=prompt, config=cfg),
-                timeout=float(timeout_s),
-            )
-        raw_text = getattr(response, "text", None)
-        if not raw_text or not raw_text.strip():
-            raise AIProviderInvalidResponseError("AI returned an empty response.")
-        parsed = schema_cls.model_validate_json(raw_text)
-        return parsed, model
-    except (asyncio.TimeoutError, TimeoutError) as exc:
-        raise AIProviderTimeoutError("AI request timed out. Please try again.") from exc
-    except genai_errors.APIError as exc:
-        code = getattr(exc, "code", None)
-        if code in (401, 403):
-            raise AIProviderAuthError("AI provider authentication failed on server.") from exc
-        if code == 429:
-            raise AIProviderRateLimitError("Gemini rate limit reached. Please wait and retry.") from exc
-        raise AIProviderUnavailableError("Gemini service temporarily unavailable.") from exc
-    except (ValidationError, json.JSONDecodeError, ValueError) as exc:
-        logger.warning("Structured AI validation failed (type=%s)", type(exc).__name__)
-        raise AIProviderInvalidResponseError("AI response failed structured validation.") from exc
+    use_cache = settings.app_env != "test"
+    cfg_kwargs: dict[str, Any] = {
+        "system_instruction": system_instruction,
+        "response_mime_type": "application/json",
+        "max_output_tokens": max_output_tokens,
+    }
+    if thinking_budget is not None and _supports_thinking_budget(model):
+        cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking_budget)
+
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        client = _get_cached_genai_client(
+            genai,
+            types,
+            api_key=api_key,
+            timeout_s=timeout_s,
+            cache_enabled=use_cache,
+        )
+        try:
+            if use_cache:
+                aio_client = client.aio
+                resp_schema = _get_cached_response_schema(
+                    _transformers, types, _strip_additional_properties, aio_client._api_client, schema_cls
+                )
+                cfg_kwargs["response_schema"] = resp_schema
+                response = await asyncio.wait_for(
+                    aio_client.models.generate_content(
+                        model=model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(**cfg_kwargs),
+                    ),
+                    timeout=per_attempt_timeout,
+                )
+            else:
+                async with client.aio as aio_client:
+                    resp_schema = _get_cached_response_schema(
+                        _transformers, types, _strip_additional_properties, aio_client._api_client, schema_cls
+                    )
+                    cfg_kwargs["response_schema"] = resp_schema
+                    response = await asyncio.wait_for(
+                        aio_client.models.generate_content(
+                            model=model,
+                            contents=prompt,
+                            config=types.GenerateContentConfig(**cfg_kwargs),
+                        ),
+                        timeout=per_attempt_timeout,
+                    )
+            raw_text = getattr(response, "text", None)
+            if not raw_text or not raw_text.strip():
+                raise AIProviderInvalidResponseError("AI returned an empty response.")
+            parsed = schema_cls.model_validate_json(raw_text)
+            return parsed, model
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            last_exc = AIProviderTimeoutError("AI request timed out. Please try again.")
+            if use_cache:
+                bucket = _LOOP_CLIENTS.get(asyncio.get_running_loop())
+                if bucket is not None:
+                    bucket.pop((api_key, timeout_s), None)
+            if attempt < max_retries:
+                logger.warning("Gemini request timed out (attempt=%d); retrying on fresh socket.", attempt + 1)
+                continue
+            raise last_exc from exc
+        except genai_errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            if code in (401, 403):
+                raise AIProviderAuthError("AI provider authentication failed on server.") from exc
+            if code == 429:
+                raise AIProviderRateLimitError("Gemini rate limit reached. Please wait and retry.") from exc
+            if code in (500, 502, 503, 504) and attempt < max_retries:
+                if use_cache:
+                    bucket = _LOOP_CLIENTS.get(asyncio.get_running_loop())
+                    if bucket is not None:
+                        bucket.pop((api_key, timeout_s), None)
+                logger.warning("Gemini transient %s (attempt=%d); retrying.", code, attempt + 1)
+                continue
+            raise AIProviderUnavailableError("Gemini service temporarily unavailable.") from exc
+        except (ValidationError, json.JSONDecodeError, ValueError) as exc:
+            logger.warning("Structured AI validation failed (type=%s)", type(exc).__name__)
+            raise AIProviderInvalidResponseError("AI response failed structured validation.") from exc
+    raise last_exc or AIProviderUnavailableError("Gemini service temporarily unavailable.")
 
 
 async def estimate_project_cost(
