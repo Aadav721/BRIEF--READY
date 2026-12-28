@@ -32,7 +32,8 @@ import {
 import BrandLogo from "@/components/common/BrandLogo";
 import StatusBadge from "@/components/common/StatusBadge";
 import BriefReadyCoPilot from "@/components/copilot/BriefReadyCoPilot";
-import CosmicEnvironment from "@/components/workspace/CosmicEnvironment";
+import CosmicScene3D from "@/components/visual/CosmicScene3D";
+import CursorGlow from "@/components/visual/CursorGlow";
 import {
   COSMIC_SPRING,
   CosmicPageTransition,
@@ -91,7 +92,7 @@ function getInitials(label) {
   return clean.slice(0, 2).toUpperCase();
 }
 
-export default function WorkspaceShell({ title, description, breadcrumbs = [], actions = null, children }) {
+export default function WorkspaceShell({ title, description, breadcrumbs = [], actions = null, hidePageHeader = false, children }) {
   const rawPathname = usePathname();
   const pathname = normalizeRoutePath(rawPathname);
   const router = useRouter();
@@ -215,8 +216,12 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className={`workspace-layout ws-scope ${collapsed ? "is-sidebar-collapsed" : ""}`}>
-        <CosmicEnvironment />
+      <div
+        className={`workspace-layout ws-scope ws-cosmic-match ${collapsed ? "is-sidebar-collapsed" : ""}`}
+        data-portal={accountRole || "shared"}
+      >
+        <CosmicScene3D variant="auth" />
+        <CursorGlow />
 
         <AnimatePresence>
           {drawerOpen && (
@@ -434,13 +439,15 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
 
           <main className="workspace-content">
             <CosmicPageTransition routeKey={pathname}>
-              <div className="page-header">
-                <div>
-                  <h1 className="page-title">{title}</h1>
-                  {description && <p className="page-description">{description}</p>}
+              {!hidePageHeader && (
+                <div className="page-header">
+                  <div>
+                    <h1 className="page-title">{title}</h1>
+                    {description && <p className="page-description">{description}</p>}
+                  </div>
+                  {actions && <div className="page-header__actions">{actions}</div>}
                 </div>
-                {actions && <div className="page-header__actions">{actions}</div>}
-              </div>
+              )}
 
               {children}
             </CosmicPageTransition>

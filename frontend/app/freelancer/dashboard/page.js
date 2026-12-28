@@ -2,31 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import {
-  ArrowRight,
-  Compass,
-  Eye,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { Compass, Layers, ScanSearch, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import BackendStatusCard from "@/components/dashboard/BackendStatusCard";
 import ProjectHealthCard from "@/components/collaboration/ProjectHealthCard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
-import OrbitalSculpture3D from "@/components/workspace/OrbitalSculpture3D";
-import {
-  AnimatedCounter,
-  MagneticWrap,
-  OrbitalProgressRing,
-  ParallaxFloat,
-  SpotlightCard,
-  StaggerGroup,
-  StaggerItem,
-} from "@/components/workspace/MotionPrimitives";
+import { AnimatedCounter } from "@/components/workspace/MotionPrimitives";
 import { useAuth } from "@/components/providers/AuthProvider";
 import {
   getFreelancerOnboardingStatus,
@@ -76,7 +59,7 @@ function FreelancerDashboardContent() {
   }, [getAccessToken]);
 
   const onboardingPct = useMemo(() => {
-    let done = 1; // Step 1 Account verified
+    let done = 1; // Stage 01 Account verified
     if (onboarding?.steps?.profile?.status === "COMPLETED") done += 1;
     return Math.round((done / 2) * 100);
   }, [onboarding]);
@@ -123,300 +106,364 @@ function FreelancerDashboardContent() {
     profile?.display_name ||
     platformProfile?.display_name ||
     user?.user_metadata?.full_name ||
-    "Specialist";
+    "Freelancer";
+
+  const profileStageDone = onboarding?.steps?.profile?.status === "COMPLETED";
 
   return (
-    <div className="analysis-stack">
-      {/* Executive Prism Hero + Floating 3D Nested Octahedron */}
-      <section className="wsc-hero wsc-hero--prism" aria-label="Freelancer overview hero">
-        <div>
-          <span className="wsc-eyebrow">
-            <span className="wsc-eyebrow__dot" aria-hidden="true" />
-            Freelancer Lane · {profile?.is_public ? "Published Publicly" : "Private Draft"}
+    <div className="pd-shell">
+      {/* 01 // Editorial Cosmic Hero Lockup */}
+      <section className="pd-hero" aria-label="Freelancer overview hero">
+        <div className="pd-eyebrow">
+          <span className="pd-eyebrow__dot" aria-hidden="true" />
+          <span className="pd-eyebrow__rule" aria-hidden="true" />
+          <span>01 // Freelancer Workspace · {profile?.is_public ? "Published Publicly" : "Private Draft"}</span>
+        </div>
+
+        <h1 className="pd-title">
+          <span className="pd-title__light">Welcome back,</span>
+          <span className="pd-title__bold">
+            <span className="pd-accent">{greetingName}.</span>
           </span>
-          <h2 className="wsc-hero__title">
-            Welcome back, <em>{greetingName}</em>
-          </h2>
-          <p className="wsc-hero__copy">
-            Build your professional profile, explore matched client opportunities, and deliver
-            cleanly inside your isolated workspace.
-          </p>
-          <div className="wsc-hero__actions">
-            <MagneticWrap>
-              <Link href="/freelancer/projects" className="btn btn--primary">
-                <Layers size={15} />
-                <span>Active Projects</span>
-              </Link>
-            </MagneticWrap>
-            {profile && (
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={toggleVisibility}
-                disabled={toggling}
-              >
-                <Eye size={15} />
-                <span>
-                  {toggling
-                    ? "Updating…"
-                    : profile.is_public
-                      ? "Set Private Draft"
-                      : "Publish Profile"}
-                </span>
-              </button>
-            )}
-          </div>
-          <div className="wsc-hero__meta">
-            <span>IDENTITY · {idStatus}</span>
-            <span>{opportunities.length} OPEN OPPORTUNITIES</span>
-          </div>
-        </div>
+        </h1>
 
-        <ParallaxFloat offset={16} className="wsc-hero__visual">
-          <OrbitalSculpture3D variant="prism" size={280} label="Credential Prism · 3D" />
-        </ParallaxFloat>
-      </section>
+        <p className="pd-copy">
+          Build your professional profile, explore matched client opportunities, accept projects
+          directly, and collaborate cleanly inside your isolated workspace.
+        </p>
 
-      {/* Floating Glass KPI Row */}
-      <StaggerGroup className="wsc-kpi-grid" delay={0.04}>
-        <StaggerItem>
-          <SpotlightCard tilt tone="cyan" className="wsc-kpi-card">
-            <div className="wsc-kpi-card__top">
-              <span className="wsc-kpi-card__label">Open Opportunities</span>
-              <span className="wsc-kpi-card__icon wsc-kpi-card__icon--cyan">
-                <Compass size={16} />
-              </span>
-            </div>
-            <span className="wsc-kpi-card__value">
-              {loading ? <span className="ws-shimmer" style={{ width: 52, height: 36 }} /> : <AnimatedCounter value={opportunities.length} />}
-            </span>
-            <span className="wsc-kpi-card__hint">Sanitized client summaries</span>
-            <div className="wsc-kpi-card__meter" aria-hidden="true">
-              <motion.span
-                initial={{ width: 0 }}
-                animate={{ width: opportunities.length > 0 ? `${Math.min(100, opportunities.length * 16)}%` : "8%" }}
-                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </div>
-          </SpotlightCard>
-        </StaggerItem>
-
-        <StaggerItem>
-          <SpotlightCard tilt tone="violet" className="wsc-kpi-card">
-            <div className="wsc-kpi-card__top">
-              <span className="wsc-kpi-card__label">Assignments</span>
-              <span className="wsc-kpi-card__icon">
-                <Layers size={16} />
-              </span>
-            </div>
-            <span className="wsc-kpi-card__value">
-              {loading ? <span className="ws-shimmer" style={{ width: 52, height: 36 }} /> : <AnimatedCounter value={selections.length} />}
-            </span>
-            <span className="wsc-kpi-card__hint">Invitations &amp; active work</span>
-            <div className="wsc-kpi-card__meter" aria-hidden="true">
-              <motion.span
-                initial={{ width: 0 }}
-                animate={{ width: selections.length > 0 ? `${Math.min(100, selections.length * 25)}%` : "8%" }}
-                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </div>
-          </SpotlightCard>
-        </StaggerItem>
-      </StaggerGroup>
-
-      {/* Orbital Stepper Timeline — Registration Progress */}
-      <section className="card" aria-label="Freelancer registration progress">
-        <div className="card-header">
-          <div style={{ display: "flex", alignItems: "center", gap: "1.1rem", flexWrap: "wrap" }}>
-            <OrbitalProgressRing percent={onboardingPct} size={80} stroke={6} sublabel="READY" />
-            <div>
-              <h2 className="card-title">Onboarding Mission Pipeline</h2>
-              <p className="card-subtitle">
-                Saved directly in PostgreSQL — persists across refreshes, logout, and login.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/signup/freelancer?step=2"
-            className="btn btn--primary btn--sm"
-          >
-            {onboarding?.steps?.profile?.status === "COMPLETED" ? "Review Profile" : "Continue Setup"}
+        <div className="cx-hero__actions" style={{ marginBottom: "1.4rem" }}>
+          <Link href="/freelancer/projects" className="cx-btn cx-btn--primary">
+            <span>Active Projects</span>
+            <span aria-hidden="true">↗</span>
           </Link>
-        </div>
-
-        <div className="wsc-stepper">
-          <div className="wsc-stepper__node is-done">
-            <span className="wsc-stepper__idx">STAGE 01</span>
-            <strong>Account</strong>
-            <StatusBadge label="Completed" variant="connected" className="status-badge--compact" />
-            <span className="card-subtitle">Verified email &amp; role locked</span>
-          </div>
-
-          <div className={`wsc-stepper__node ${onboarding?.steps?.profile?.status === "COMPLETED" ? "is-done" : ""}`}>
-            <span className="wsc-stepper__idx">STAGE 02</span>
-            <strong>Profile</strong>
-            <StatusBadge
-              label={
-                onboarding?.steps?.profile?.status === "COMPLETED"
-                  ? "Completed"
-                  : onboarding?.steps?.profile?.status === "IN_PROGRESS"
-                    ? "In Progress"
-                    : "Not Started"
-              }
-              variant={onboarding?.steps?.profile?.status === "COMPLETED" ? "connected" : "connecting"}
-              className="status-badge--compact"
-            />
-            <Link href="/signup/freelancer?step=2" className="inline-link" style={{ fontSize: "0.78rem", alignSelf: "flex-start" }}>
-              {onboarding?.steps?.profile?.status === "COMPLETED" ? "Edit Profile →" : "Complete Step 2 →"}
+          {profile ? (
+            <button
+              type="button"
+              className="cx-btn cx-btn--ghost-light"
+              onClick={toggleVisibility}
+              disabled={toggling}
+            >
+              <span>
+                {toggling
+                  ? "Updating…"
+                  : profile.is_public
+                    ? "Set Private Draft"
+                    : "Publish Profile"}
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+          ) : (
+            <Link href="/freelancer/profile" className="cx-btn cx-btn--ghost-light">
+              <span>My Profile</span>
+              <span aria-hidden="true">→</span>
             </Link>
-          </div>
+          )}
+        </div>
+
+        <div className="pd-meta">
+          <span>IDENTITY · {idStatus}</span>
+          <span>·</span>
+          <span>{loading ? "SYNCING…" : `${opportunities.length} OPEN OPPORTUNITIES`}</span>
+          <span>·</span>
+          <span>{loading ? "—" : `${selections.length} ASSIGNMENTS`}</span>
         </div>
       </section>
 
-      {/* Identity Verification Status */}
-      <section className="card verification-indicator-card" aria-label="Identity verification status">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Identity Verification</h2>
-            <p className="card-subtitle">Your personal account identity verification status.</p>
+      {/* 02 // Telemetry KPI Strip */}
+      <section className="pd-section" aria-label="Freelancer telemetry metrics">
+        <div className="pd-section-head">
+          <div className="pd-eyebrow" style={{ marginBottom: 0 }}>
+            <span className="pd-eyebrow__dot" aria-hidden="true" />
+            <span className="pd-eyebrow__rule" aria-hidden="true" />
+            <span>02 // Telemetry</span>
           </div>
-          <ShieldCheck size={18} style={{ color: "#6ef5eb" }} />
-        </div>
-        <StatusBadge
-          label={idStatus}
-          variant={idStatus === "VERIFIED" ? "connected" : idStatus === "PENDING" ? "connecting" : "neutral"}
-        />
-      </section>
-
-      {/* Portal Quick Actions */}
-      <StaggerGroup className="workflow-grid" delay={0.05}>
-        <StaggerItem>
-          <Link href="/freelancer/profile" className="workflow-card" style={{ height: "100%" }}>
-            <div className="workflow-card__icon">
-              <ShieldCheck size={18} />
-            </div>
-            <h2 className="workflow-card__title">Profile &amp; Skills</h2>
-            <p className="workflow-card__desc">
-              {profile
-                ? `${(profile.skills || []).length} skills · ${(profile.education || []).length} education · ${(profile.experience || []).length} roles · ${(profile.portfolio_items || []).length} portfolio items`
-                : "Set up your headline, skills, education, experience, and portfolio."}
-            </p>
-            <span className="workflow-card__link">
-              Edit Profile <ArrowRight size={14} />
-            </span>
+          <Link href="/freelancer/projects" className="cx-text-link">
+            <span>Browse Opportunities</span>
+            <span aria-hidden="true">↗</span>
           </Link>
-        </StaggerItem>
+        </div>
 
-        <StaggerItem>
-          <div className="workflow-card" style={{ height: "100%" }}>
-            <div className="workflow-card__icon workflow-card__icon--green">
-              <Sparkles size={18} />
+        <div className="pd-kpi-grid pd-kpi-grid--3">
+          <div className="pd-stat-card cx-spotlight">
+            <div className="pd-stat-card__top">
+              <span>STAT 01</span>
+              <Compass size={15} />
             </div>
-            <h2 className="workflow-card__title">Profile Visibility</h2>
-            <p className="workflow-card__desc">
-              {profile
-                ? profile.is_public
-                  ? "Your published profile is visible to clients in Freelancer Discovery."
-                  : "Your profile is currently hidden as a private draft."
-                : "Create your profile first to control client visibility."}
-            </p>
-            {profile && (
-              <button type="button" className="btn btn--secondary btn--sm" onClick={toggleVisibility} disabled={toggling}>
-                {toggling ? "Updating…" : profile.is_public ? "Switch to Private Draft" : "Publish to Clients"}
-              </button>
+            <div className="pd-stat-card__value">
+              {loading ? "—" : <AnimatedCounter value={opportunities.length} />}
+            </div>
+            <div className="pd-stat-card__label">Open Opportunities</div>
+            <div className="pd-stat-card__hint">Sanitized client summaries</div>
+          </div>
+
+          <div className="pd-stat-card cx-spotlight">
+            <div className="pd-stat-card__top">
+              <span>STAT 02</span>
+              <Layers size={15} />
+            </div>
+            <div className="pd-stat-card__value">
+              {loading ? "—" : <AnimatedCounter value={selections.length} />}
+            </div>
+            <div className="pd-stat-card__label">Assignments</div>
+            <div className="pd-stat-card__hint">Invitations &amp; active work</div>
+          </div>
+
+          <div className="pd-stat-card cx-spotlight">
+            <div className="pd-stat-card__top">
+              <span>STAT 03</span>
+              <TrendingUp size={15} />
+            </div>
+            <div className="pd-stat-card__value">
+              {loading ? "—" : `${onboardingPct}%`}
+            </div>
+            <div className="pd-stat-card__label">Onboarding Ready</div>
+            <div className="pd-stat-card__hint">Account &amp; profile pipeline</div>
+          </div>
+        </div>
+      </section>
+
+      {/* 03 // Active Records */}
+      <section className="pd-section" aria-label="Open projects and onboarding status">
+        <div className="pd-section-head">
+          <div className="pd-eyebrow" style={{ marginBottom: 0 }}>
+            <span className="pd-eyebrow__dot" aria-hidden="true" />
+            <span className="pd-eyebrow__rule" aria-hidden="true" />
+            <span>03 // Active Records</span>
+          </div>
+          <Link href="/freelancer/projects" className="cx-text-link">
+            <span>Open Projects Workspace</span>
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+
+        <div className="pd-split">
+          <div className="pd-panel">
+            <div className="pd-panel__head">
+              <div>
+                <h2 className="pd-panel__title">Available Client Projects ({opportunities.length})</h2>
+                <p className="pd-panel__sub">Sanitized open summaries — private drafts and internal budgets excluded.</p>
+              </div>
+              <Link href="/freelancer/projects" className="cx-text-link">
+                <span>All</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+
+            {loading ? (
+              <div className="ws-skeleton-stack">
+                <span className="ws-shimmer" style={{ width: "100%", height: 54 }} />
+                <span className="ws-shimmer" style={{ width: "100%", height: 54 }} />
+              </div>
+            ) : opportunities.length === 0 ? (
+              <div className="pd-empty">
+                <p>No open client projects yet. New listings appear here when published.</p>
+                <Link href="/freelancer/projects" className="cx-btn cx-btn--ghost-light" style={{ marginTop: "0.75rem" }}>
+                  <span>Open Active Projects</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              </div>
+            ) : (
+              <ul className="pd-list">
+                {opportunities.slice(0, 5).map((op) => (
+                  <li key={op.project_id} className="pd-list__row">
+                    <div>
+                      <strong>{op.title}</strong>
+                      <span>
+                        {op.organization_name ? `${op.organization_name} · ` : ""}
+                        {op.deadline ? `Deadline: ${op.deadline}` : "Deadline: To Be Confirmed"}
+                      </span>
+                    </div>
+                    <StatusBadge label={op.status} variant="accent" className="status-badge--compact" />
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-        </StaggerItem>
-      </StaggerGroup>
 
-      {/* Open Opportunities */}
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Available Client Projects ({opportunities.length})</h2>
-            <p className="card-subtitle">
-              Sanitized OPEN / IN_SELECTION project summaries shared with authenticated freelancers (private drafts, docs &amp; budgets excluded).
-            </p>
-          </div>
-          <Link href="/freelancer/projects" className="btn btn--secondary btn--sm">
-            Open Projects Workspace →
-          </Link>
-        </div>
-        {loading ? (
-          <div className="ws-skeleton-stack">
-            <span className="ws-shimmer" style={{ width: "100%", height: 56 }} />
-            <span className="ws-shimmer" style={{ width: "100%", height: 56 }} />
-          </div>
-        ) : opportunities.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state__icon">
-              <Compass size={22} />
+          <div className="pd-panel">
+            <div className="pd-panel__head">
+              <div>
+                <h2 className="pd-panel__title">Onboarding &amp; Identity</h2>
+                <p className="pd-panel__sub">Saved directly in PostgreSQL — persists across sessions.</p>
+              </div>
+              <Link href="/signup/freelancer?step=2" className="cx-text-link">
+                <span>{profileStageDone ? "Review" : "Continue"}</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
             </div>
-            <h3 className="empty-state__title">No open client projects yet</h3>
-            <p className="empty-state__desc">
-              Real client listings will appear here automatically when published.
-            </p>
-          </div>
-        ) : (
-          <div className="analysis-stack" style={{ marginTop: "0.75rem" }}>
-            {opportunities.map((op) => (
-              <article key={op.project_id} className="project-row-card">
-                <div className="card-header">
-                  <div>
-                    <h3 className="card-title">{op.title}</h3>
-                    <p className="card-subtitle">
-                      {op.organization_name ? `${op.organization_name} · ` : ""}
-                      {op.deadline ? `Deadline: ${op.deadline}` : "Deadline: To Be Confirmed"}
-                    </p>
-                  </div>
-                  <StatusBadge label={op.status} variant="accent" className="status-badge--compact" />
+
+            <div className="pd-snapshot">
+              <div className="pd-snapshot__row">
+                <span className="pd-snapshot__k">STAGE 01 · ACCOUNT</span>
+                <strong>Verified &amp; Role Locked</strong>
+                <span className="pd-snapshot__sub">Completed</span>
+              </div>
+              <div className="pd-snapshot__row">
+                <span className="pd-snapshot__k">STAGE 02 · PROFILE</span>
+                <strong>{profileStageDone ? "Completed" : onboarding?.steps?.profile?.status === "IN_PROGRESS" ? "In Progress" : "Not Started"}</strong>
+                <span className="pd-snapshot__sub">
+                  {profile
+                    ? `${(profile.skills || []).length} skills · ${(profile.portfolio_items || []).length} portfolio items`
+                    : "Set up headline, skills, and portfolio."}
+                </span>
+              </div>
+              <div className="pd-snapshot__row">
+                <span className="pd-snapshot__k">IDENTITY VERIFICATION</span>
+                <div style={{ marginTop: "0.25rem" }}>
+                  <StatusBadge
+                    label={idStatus}
+                    variant={idStatus === "VERIFIED" ? "connected" : idStatus === "PENDING" ? "connecting" : "neutral"}
+                    className="status-badge--compact"
+                  />
                 </div>
-                <p className="project-row-card__desc">{op.summary}</p>
-                {Array.isArray(op.required_skills) && op.required_skills.length > 0 && (
-                  <div className="badge-row">
-                    {op.required_skills.map((s) => (
-                      <span key={s} className="skill-chip">{s}</span>
-                    ))}
-                  </div>
-                )}
-              </article>
-            ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {selections.length > 0 && (
+          <div className="pd-panel">
+            <div className="pd-panel__head">
+              <div>
+                <h2 className="pd-panel__title">Project Invitations &amp; Assignments ({selections.length})</h2>
+                <p className="pd-panel__sub">Active collaborations linked to your account.</p>
+              </div>
+              <Link href="/freelancer/projects" className="cx-text-link">
+                <span>Manage Projects</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+            <ul className="pd-list">
+              {selections.map((inv) => {
+                const wf = inv.workflow_status || inv.selection_status;
+                return (
+                  <li key={inv.id} className="pd-list__row">
+                    <div>
+                      <strong>{inv.shared_project_title}</strong>
+                      <span>
+                        {inv.shared_organization_name ? `${inv.shared_organization_name} · ` : ""}
+                        {inv.shared_deadline ? `Deadline: ${inv.shared_deadline}` : "Deadline: To Be Confirmed"}
+                      </span>
+                    </div>
+                    <StatusBadge
+                      label={wf}
+                      variant={wf === "COMPLETED" ? "confirmed" : wf === "ACCEPTED" || wf === "WORK_IN_PROGRESS" ? "connected" : "accent"}
+                      className="status-badge--compact"
+                    />
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
       </section>
 
-      {selections.length > 0 && (
-        <section className="card">
-          <div className="card-header">
-            <h2 className="card-title">Project Invitations &amp; Assignments ({selections.length})</h2>
-            <Link href="/freelancer/projects" className="inline-link">Manage Projects →</Link>
+      {/* 04 // Quick Access Modules */}
+      <section className="pd-section" aria-label="Freelancer quick modules">
+        <div className="pd-section-head">
+          <div className="pd-eyebrow" style={{ marginBottom: 0 }}>
+            <span className="pd-eyebrow__dot" aria-hidden="true" />
+            <span className="pd-eyebrow__rule" aria-hidden="true" />
+            <span>04 // Workspace Modules</span>
           </div>
-          <ul className="brief-item-list" style={{ marginTop: "0.75rem" }}>
-            {selections.map((inv) => {
-              const wf = inv.workflow_status || inv.selection_status;
-              return (
-                <li key={inv.id} className="brief-item-row">
-                  <div>
-                    <strong>{inv.shared_project_title}</strong>
-                    <p className="card-subtitle">
-                      {inv.shared_organization_name ? `${inv.shared_organization_name} · ` : ""}
-                      {inv.shared_deadline ? `Deadline: ${inv.shared_deadline}` : "Deadline: To Be Confirmed"}
-                    </p>
-                  </div>
-                  <StatusBadge
-                    label={wf}
-                    variant={wf === "COMPLETED" ? "confirmed" : wf === "ACCEPTED" || wf === "WORK_IN_PROGRESS" ? "connected" : "accent"}
-                    className="status-badge--compact"
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+          <Link href="/freelancer/profile" className="cx-text-link">
+            <span>Open Profile</span>
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
 
-      <ProjectHealthCard role="freelancer" />
-      <BackendStatusCard />
+        <div className="cx-portals-grid">
+          <Link href="/freelancer/profile" className="cx-portal-card cx-spotlight pd-module-card">
+            <div className="cx-portal-card__top">
+              <span>MOD 01</span>
+              <span className="pd-role-pill">IDENTITY</span>
+            </div>
+            <div>
+              <h3 className="cx-portal-card__heading" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <ShieldCheck size={17} style={{ color: "var(--pd-accent)" }} />
+                <span>Profile &amp; Skills</span>
+              </h3>
+              <p className="cx-portal-card__desc">
+                {profile
+                  ? `${(profile.skills || []).length} skills · ${(profile.education || []).length} education · ${(profile.experience || []).length} roles · ${(profile.portfolio_items || []).length} portfolio items`
+                  : "Set up your headline, skills, education, experience, and portfolio."}
+              </p>
+            </div>
+            <div className="cx-portal-card__bottom">
+              <span>EDIT PROFILE</span>
+              <span aria-hidden="true">↗</span>
+            </div>
+          </Link>
+
+          <div className="cx-portal-card cx-spotlight pd-module-card">
+            <div className="cx-portal-card__top">
+              <span>MOD 02</span>
+              <span className="pd-role-pill">{profile?.is_public ? "PUBLIC" : "PRIVATE"}</span>
+            </div>
+            <div>
+              <h3 className="cx-portal-card__heading" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Sparkles size={17} style={{ color: "var(--pd-accent)" }} />
+                <span>Profile Visibility</span>
+              </h3>
+              <p className="cx-portal-card__desc">
+                {profile
+                  ? profile.is_public
+                    ? "Your published profile is visible to clients in Freelancer Discovery."
+                    : "Your profile is currently hidden as a private draft."
+                  : "Create your profile first to control client visibility."}
+              </p>
+            </div>
+            <div className="cx-portal-card__bottom">
+              {profile ? (
+                <button
+                  type="button"
+                  className="pd-inline-btn"
+                  onClick={toggleVisibility}
+                  disabled={toggling}
+                >
+                  {toggling ? "UPDATING…" : profile.is_public ? "SWITCH TO PRIVATE DRAFT" : "PUBLISH TO CLIENTS"}
+                </button>
+              ) : (
+                <span>CREATE PROFILE FIRST</span>
+              )}
+              <span aria-hidden="true">→</span>
+            </div>
+          </div>
+
+          <Link href="/freelancer/assistant" className="cx-portal-card cx-spotlight pd-module-card">
+            <div className="cx-portal-card__top">
+              <span>MOD 03</span>
+              <span className="pd-role-pill">ASSIST</span>
+            </div>
+            <div>
+              <h3 className="cx-portal-card__heading" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <ScanSearch size={17} style={{ color: "var(--pd-accent)" }} />
+                <span>Project Assistant</span>
+              </h3>
+              <p className="cx-portal-card__desc">
+                Ask focused clarifying questions against read-only approved briefs before starting work.
+              </p>
+            </div>
+            <div className="cx-portal-card__bottom">
+              <span>OPEN ASSISTANT</span>
+              <span aria-hidden="true">↗</span>
+            </div>
+          </Link>
+        </div>
+      </section>
+
+      {/* 05 // Health & Connectivity */}
+      <section className="pd-section" aria-label="Project health and system status">
+        <div className="pd-eyebrow" style={{ marginBottom: "0.25rem" }}>
+          <span className="pd-eyebrow__dot" aria-hidden="true" />
+          <span className="pd-eyebrow__rule" aria-hidden="true" />
+          <span>05 // Health &amp; Connectivity</span>
+        </div>
+        <ProjectHealthCard role="freelancer" />
+        <BackendStatusCard />
+      </section>
+
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
@@ -428,6 +475,7 @@ export default function FreelancerDashboardPage() {
       title="Freelancer Dashboard"
       description="Manage your professional profile, control visibility, and explore client opportunities."
       breadcrumbs={[{ label: "Freelancer Dashboard" }]}
+      hidePageHeader
     >
       <RoleGuard requiredRole="freelancer">
         <FreelancerDashboardContent />
