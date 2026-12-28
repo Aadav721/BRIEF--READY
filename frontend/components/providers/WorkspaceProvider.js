@@ -402,6 +402,7 @@ export function WorkspaceProvider({ children }) {
       submittedAt: null,
       analysisResult: null,
       aiQuestions: [],
+      customQuestions: [],
       unlockedStep: 1,
       reviewConfirmed: false,
       briefReviewed: false,

@@ -288,6 +288,7 @@ export default function ProjectInputForm() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [approving, setApproving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishedNotice, setPublishedNotice] = useState(null);
   const [toast, setToast] = useState(null);
 
   const submittingRef = useRef(false);
@@ -792,15 +793,41 @@ export default function ProjectInputForm() {
         return;
       }
       const updated = res.data?.project;
+      const publishedTitle = updated?.title || linkedProject.title;
+      const publishedId = updated?.id || linkedProject.id;
       if (updated) {
         setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       }
-      showToast({
-        ok: true,
-        message: publishOpen
-          ? "Project brief approved and project published to eligible freelancers."
-          : "Project brief approved. Project remains private until published.",
-      });
+      if (publishOpen) {
+        // Clear the New Project workspace after publishing so the page resets cleanly to Step 01.
+        // The published project remains accessible anytime from My Projects.
+        setTitleError("");
+        setRequestError("");
+        setAnalysisError("");
+        setActionError("");
+        setSuggestBusyKey(null);
+        setTechApproachSuggestion(null);
+        setShowOptionalDetails(false);
+        setEditProjectId("");
+        queryHydratedRef.current = "";
+        clearProjectRequest();
+        setPublishedNotice({ id: publishedId, title: publishedTitle });
+        if (typeof window !== "undefined") {
+          if (window.location.search) {
+            window.history.replaceState(null, "", "/create");
+          }
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        showToast({
+          ok: true,
+          message: `"${publishedTitle}" published! Workspace cleared — open it anytime in My Projects.`,
+        });
+      } else {
+        showToast({
+          ok: true,
+          message: "Project brief approved. Project remains private until published.",
+        });
+      }
     } finally {
       setApproving(false);
       setPublishing(false);
@@ -966,6 +993,24 @@ export default function ProjectInputForm() {
         </div>
       )}
 
+      {publishedNotice && (
+        <div className="notice-box notice-box--info" role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
+          <p style={{ margin: 0 }}>
+            <strong>&ldquo;{publishedNotice.title}&rdquo;</strong> has been published to eligible freelancers and this page has been cleared. Open or manage it anytime from{" "}
+            <Link href="/client/projects" className="inline-link">
+              My Projects →
+            </Link>
+          </p>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => setPublishedNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* 01 — PROJECT INFORMATION */}
       <section id="section-01-project" className="bs-section" aria-label="Project Information">
         <SectionHeading
@@ -991,6 +1036,7 @@ export default function ProjectInputForm() {
               onChange={(e) => {
                 updateProjectTitle(e.target.value);
                 if (titleError) setTitleError("");
+                if (publishedNotice) setPublishedNotice(null);
               }}
               aria-required="true"
               aria-invalid={Boolean(titleError)}

@@ -459,7 +459,7 @@ test("ProjectInputForm checks access token before submitting and uses session_ex
     new URL("../components/project/ProjectInputForm.js", import.meta.url),
     "utf8"
   );
-  const loginSrc = readFileSync(new URL("../app/login/page.js", import.meta.url), "utf8");
+  const loginSrc = readFileSync(new URL("../components/auth/StandardLoginView.js", import.meta.url), "utf8");
 
   const tokenIdx = formSrc.indexOf("getAccessToken()");
   const submitIdx = formSrc.indexOf("submitProjectRequest(");
@@ -873,4 +873,14 @@ test("MeetingsManager allows both sent clients and accepted freelancers to propo
 
   const calSrc = readFileSync(new URL("../../backend/app/api/routes/calendar.py", import.meta.url), "utf8");
   assert.doesNotMatch(calSrc, /Configure GOOGLE_CALENDAR_CLIENT_ID/);
+});
+
+test("publishing a project clears /create workspace and links back to My Projects", () => {
+  const formSrc = readFileSync(new URL("../components/project/ProjectInputForm.js", import.meta.url), "utf8");
+  const providerSrc = readFileSync(new URL("../components/providers/WorkspaceProvider.js", import.meta.url), "utf8");
+
+  assert.match(formSrc, /if \(publishOpen\) \{[\s\S]*clearProjectRequest\(\);[\s\S]*window\.history\.replaceState\(null, "", "\/create"\)/);
+  assert.match(formSrc, /setPublishedNotice\(\{ id: publishedId, title: publishedTitle \}\)/);
+  assert.match(formSrc, /href="\/client\/projects"[\s\S]*My Projects/);
+  assert.match(providerSrc, /const clearProjectRequest = useCallback\(\(\) => \{[\s\S]*customQuestions: \[\],[\s\S]*unlockedStep: 1,/);
 });
