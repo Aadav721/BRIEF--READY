@@ -60,12 +60,17 @@ export function formatBriefAsMarkdown({
   lines.push("## Deadline");
   lines.push(valueOrTbc(briefDraft.deadline));
   lines.push("");
+  lines.push("## Budget");
+  lines.push(valueOrTbc(briefDraft.budget));
+  lines.push("");
 
   appendBulletSection(lines, "Confirmed Requirements", briefDraft.confirmedRequirements);
-  appendBulletSection(lines, "Scope", briefDraft.scope);
-  appendBulletSection(lines, "Features", briefDraft.features);
+  appendBulletSection(lines, "Scope & Functional Requirements", briefDraft.scope);
+  appendBulletSection(lines, "Required Pages & Features", briefDraft.features);
+  appendBulletSection(lines, "Technical Requirements", briefDraft.technicalRequirements);
   appendBulletSection(lines, "Content Requirements", briefDraft.contentRequirements);
   appendBulletSection(lines, "Acceptance Criteria", briefDraft.acceptanceCriteria);
+  appendBulletSection(lines, "Dependencies", briefDraft.dependencies);
 
   lines.push("## Deliverables");
   if (!briefDraft.deliverables || briefDraft.deliverables.length === 0) {
@@ -100,6 +105,77 @@ export function formatBriefAsMarkdown({
   }
 
   return lines.join("\n").trimEnd() + "\n";
+}
+
+function isDefinedText(value) {
+  const trimmed = (value ?? "").trim();
+  return trimmed.length > 0 && trimmed.toLowerCase() !== TBC.toLowerCase();
+}
+
+export function computeBriefCompleteness({ projectTitle, briefDraft = {}, confirmedCount = 0 }) {
+  const checks = [
+    { key: "title", label: "Project Title", anchor: "#section-01-request", done: isDefinedText(projectTitle) },
+    { key: "overview", label: "Project Overview", anchor: "#brief-overview", done: isDefinedText(briefDraft.overview) },
+    { key: "objectives", label: "Objectives", anchor: "#brief-objective", done: isDefinedText(briefDraft.objectives) },
+    { key: "audience", label: "Target Audience", anchor: "#brief-audience", done: isDefinedText(briefDraft.targetAudience) },
+    { key: "deadline", label: "Timeline & Deadline", anchor: "#brief-deadline", done: isDefinedText(briefDraft.deadline) },
+    { key: "confirmed", label: "Confirmed Requirements", anchor: "#section-02-analysis", done: confirmedCount > 0 || (briefDraft.confirmedRequirements || []).length > 0 },
+    { key: "features", label: "Required Pages / Features", anchor: "#features-heading", done: (briefDraft.features || []).length > 0 },
+    { key: "scope", label: "Functional Requirements", anchor: "#scope-heading", done: (briefDraft.scope || []).length > 0 },
+    { key: "technical", label: "Technical Requirements", anchor: "#technical-reqs-heading", done: (briefDraft.technicalRequirements || []).length > 0 },
+    { key: "deliverables", label: "Deliverables", anchor: "#deliverables-heading", done: (briefDraft.deliverables || []).length > 0 },
+    { key: "acceptance", label: "Acceptance Criteria", anchor: "#acceptance-heading", done: (briefDraft.acceptanceCriteria || []).length > 0 },
+  ];
+  const doneCount = checks.filter((c) => c.done).length;
+  const percent = Math.round((doneCount / checks.length) * 100);
+  return {
+    percent,
+    doneCount,
+    totalCount: checks.length,
+    checks,
+    unresolvedFields: checks.filter((c) => !c.done),
+  };
+}
+
+export function buildBriefSnapshot({ projectTitle, rawRequest, analysisResult, briefDraft = {} }) {
+  const confirmed = analysisResult?.confirmed_requirements || [];
+  const unclear = analysisResult?.unclear_requirements || [];
+  const missing = analysisResult?.missing_requirements || [];
+  const textList = (items) =>
+    (items || []).map((item) => (typeof item === "string" ? item : item?.text || "")).filter(Boolean);
+  return {
+    source: analysisResult ? "briefready_ai" : "client_studio",
+    project_title: (projectTitle || analysisResult?.project_title || "").trim(),
+    project_summary: (briefDraft.overview || analysisResult?.project_summary || "").trim(),
+    original_request: (rawRequest || analysisResult?.original_request || "").trim(),
+    confirmed_count: confirmed.length,
+    unclear_count: unclear.length,
+    missing_count: missing.length,
+    confirmed_requirements: confirmed,
+    unclear_requirements: unclear,
+    missing_requirements: missing,
+    deliverables: (briefDraft.deliverables || []).map((d) => ({
+      title: d.text,
+      status: d.completed ? "completed" : "pending",
+      origin: d.origin || "user",
+    })),
+    clarification_questions: analysisResult?.clarification_questions || [],
+    project_brief: {
+      objective: briefDraft.objectives || TBC,
+      target_audience: briefDraft.targetAudience || TBC,
+      deadline: briefDraft.deadline || TBC,
+      budget: briefDraft.budget || TBC,
+      constraints: briefDraft.constraints || TBC,
+      responsibilities: briefDraft.responsibilities || TBC,
+      scope: textList(briefDraft.scope),
+      features: textList(briefDraft.features),
+      technical_requirements: textList(briefDraft.technicalRequirements),
+      content_requirements: textList(briefDraft.contentRequirements),
+      acceptance_criteria: textList(briefDraft.acceptanceCriteria),
+      dependencies: textList(briefDraft.dependencies),
+    },
+    metadata: analysisResult?.metadata || {},
+  };
 }
 
 export function slugifyFilename(title) {

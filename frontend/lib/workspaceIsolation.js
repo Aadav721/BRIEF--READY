@@ -18,8 +18,10 @@ export function isWorkspaceDraftEmpty(state) {
   const listKeys = [
     "scope",
     "features",
+    "technicalRequirements",
     "contentRequirements",
     "acceptanceCriteria",
+    "dependencies",
     "confirmedRequirements",
     "deliverables",
     "pendingClarifications",
@@ -27,7 +29,7 @@ export function isWorkspaceDraftEmpty(state) {
   for (const key of listKeys) {
     if (Array.isArray(brief[key]) && brief[key].length > 0) return false;
   }
-  const scalarDefaults = ["objectives", "targetAudience", "deadline", "constraints", "responsibilities"];
+  const scalarDefaults = ["objectives", "targetAudience", "deadline", "budget", "constraints", "responsibilities"];
   for (const key of scalarDefaults) {
     const val = (brief[key] ?? "").trim();
     if (val.length > 0 && val !== "To Be Confirmed") return false;

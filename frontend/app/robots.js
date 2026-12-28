@@ -14,6 +14,7 @@ export default function robots() {
           "/create",
           "/analysis",
           "/brief",
+          "/brief-studio",
           "/onboarding",
           "/auth/",
           "/forgot-password",

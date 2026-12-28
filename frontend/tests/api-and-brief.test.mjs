@@ -9,7 +9,13 @@ import {
   resetHealthCacheForTests,
 } from "../lib/api.js";
 import { isProtectedWorkspacePath, sanitizeRedirectPath } from "../lib/authRedirect.js";
-import { formatBriefAsMarkdown, slugifyFilename, TBC } from "../lib/briefFormatter.js";
+import {
+  buildBriefSnapshot,
+  computeBriefCompleteness,
+  formatBriefAsMarkdown,
+  slugifyFilename,
+  TBC,
+} from "../lib/briefFormatter.js";
 import {
   applyDraftOwner,
   isWorkspaceDraftEmpty,
@@ -467,24 +473,34 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
     "utf8"
   );
   const createSrc = readFileSync(new URL("../app/create/page.js", import.meta.url), "utf8");
+  const briefStudioSrc = readFileSync(new URL("../app/brief-studio/page.js", import.meta.url), "utf8");
   const analysisSrc = readFileSync(new URL("../app/analysis/page.js", import.meta.url), "utf8");
   const briefSrc = readFileSync(new URL("../app/brief/page.js", import.meta.url), "utf8");
   const clientProjectsSrc = readFileSync(new URL("../app/client/projects/page.js", import.meta.url), "utf8");
   const freeProjectsSrc = readFileSync(new URL("../app/freelancer/projects/page.js", import.meta.url), "utf8");
 
-  // WorkspaceShell renders AI sidebar links and New Brief ONLY when accountRole === "client"
+  // WorkspaceShell renders BriefReady AI sidebar group ONLY when accountRole === "client"
+  // and does NOT render a top-right "New Brief" button for clients.
   assert.match(shellSrc, /accountRole === "client" && \(\s*<>\s*<span className="sidebar-nav__label">BriefReady AI<\/span>/);
-  assert.match(shellSrc, /accountRole === "client" \? \(\s*<Link href="\/create"/);
+  assert.doesNotMatch(shellSrc, /New Brief/);
+  assert.match(shellSrc, /href:\s*"\/brief-studio"/);
+  assert.match(shellSrc, /label:\s*"Brief Studio"/);
   assert.match(shellSrc, /href:\s*"\/freelancer\/projects"/);
 
   // Client-only AI & project pages enforce RoleGuard requiredRole="client"
-  for (const src of [createSrc, analysisSrc, briefSrc, clientProjectsSrc]) {
+  for (const src of [createSrc, briefStudioSrc, clientProjectsSrc]) {
     assert.match(src, /<RoleGuard requiredRole="client">/);
   }
+  // Legacy /analysis and /brief routes redirect to canonical /brief-studio
+  assert.match(analysisSrc, /redirect\("\/brief-studio"\)/);
+  assert.match(briefSrc, /redirect\("\/brief-studio"\)/);
+  assert.equal(isProtectedWorkspacePath("/brief-studio"), true);
+  assert.equal(isProtectedWorkspacePath("/analysis"), true);
+  assert.equal(isProtectedWorkspacePath("/brief"), true);
 
   // Freelancer projects page enforces RoleGuard requiredRole="freelancer" and contains NO brief-generation routes
   assert.match(freeProjectsSrc, /<RoleGuard requiredRole="freelancer">/);
-  assert.doesNotMatch(freeProjectsSrc, /href="\/create"|href="\/analysis"|href="\/brief"|analyzeProjectRequest/);
+  assert.doesNotMatch(freeProjectsSrc, /href="\/create"|href="\/analysis"|href="\/brief"|href="\/brief-studio"|analyzeProjectRequest/);
   assert.equal(isProtectedWorkspacePath("/freelancer/projects"), true);
 
   // All new client & freelancer portal routes are protected and strictly role-guarded
@@ -498,9 +514,78 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
   for (const r of freeNewRoutes) {
     const src = readFileSync(new URL(`../app/freelancer/${r}/page.js`, import.meta.url), "utf8");
     assert.match(src, /<RoleGuard requiredRole="freelancer">/);
-    assert.doesNotMatch(src, /href="\/create"|href="\/analysis"|href="\/brief"|analyzeProjectRequest/);
+    assert.doesNotMatch(src, /href="\/create"|href="\/analysis"|href="\/brief"|href="\/brief-studio"|analyzeProjectRequest/);
     assert.equal(isProtectedWorkspacePath(`/freelancer/${r}`), true);
   }
+});
+
+test("unified Brief Studio completeness, snapshot, and markdown formatting", () => {
+  const completeness = computeBriefCompleteness({
+    projectTitle: "Portal Redesign",
+    briefDraft: {
+      overview: "Redesign customer portal.",
+      objectives: TBC,
+      targetAudience: TBC,
+      deadline: "2027-01-15",
+      budget: TBC,
+      features: [{ id: "f1", text: "Dashboard" }],
+      scope: [],
+      technicalRequirements: [{ id: "t1", text: "Next.js App Router" }],
+      deliverables: [{ id: "d1", text: "Responsive UI", completed: false }],
+      acceptanceCriteria: [],
+    },
+    confirmedCount: 1,
+  });
+  assert.equal(completeness.doneCount, 7);
+  assert.equal(completeness.totalCount, 11);
+  assert.ok(completeness.unresolvedFields.some((f) => f.key === "objectives"));
+  assert.ok(completeness.unresolvedFields.some((f) => f.key === "acceptance"));
+
+  const md = formatBriefAsMarkdown({
+    projectTitle: "Portal Redesign",
+    rawRequest: "Build a portal with dashboard.",
+    briefDraft: {
+      overview: "Redesign customer portal.",
+      objectives: TBC,
+      targetAudience: TBC,
+      deadline: "2027-01-15",
+      budget: "$5,000",
+      constraints: TBC,
+      responsibilities: TBC,
+      scope: [],
+      features: [{ id: "f1", text: "Dashboard" }],
+      technicalRequirements: [{ id: "t1", text: "Next.js App Router" }],
+      contentRequirements: [],
+      acceptanceCriteria: [],
+      dependencies: [{ id: "dep1", text: "Brand kit from client" }],
+      confirmedRequirements: [],
+      deliverables: [],
+      pendingClarifications: [],
+    },
+    isSamplePreview: false,
+    isAiGenerated: false,
+  });
+  assert.match(md, /## Budget\n\$5,000/);
+  assert.match(md, /## Technical Requirements\n- Next\.js App Router/);
+  assert.match(md, /## Dependencies\n- Brand kit from client/);
+
+  const snapshot = buildBriefSnapshot({
+    projectTitle: "Portal Redesign",
+    rawRequest: "Build a portal with dashboard.",
+    analysisResult: null,
+    briefDraft: {
+      overview: "Redesign customer portal.",
+      objectives: TBC,
+      budget: "$5,000",
+      technicalRequirements: [{ id: "t1", text: "Next.js App Router" }],
+      dependencies: [{ id: "dep1", text: "Brand kit" }],
+      deliverables: [{ id: "d1", text: "Responsive UI", completed: false, origin: "user" }],
+    },
+  });
+  assert.equal(snapshot.source, "client_studio");
+  assert.equal(snapshot.project_brief.budget, "$5,000");
+  assert.deepEqual(snapshot.project_brief.technical_requirements, ["Next.js App Router"]);
+  assert.deepEqual(snapshot.project_brief.dependencies, ["Brand kit"]);
 });
 
 test("Round 3 admin console protection, role separation, and execution routes", () => {

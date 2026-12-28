@@ -22,12 +22,15 @@ function createEmptyBriefDraft() {
     objectives: TBC,
     targetAudience: TBC,
     deadline: TBC,
+    budget: TBC,
     constraints: TBC,
     responsibilities: TBC,
     scope: [],
     features: [],
+    technicalRequirements: [],
     contentRequirements: [],
     acceptanceCriteria: [],
+    dependencies: [],
     confirmedRequirements: [],
     deliverables: [],
     pendingClarifications: [],
@@ -39,6 +42,7 @@ function createEmptyBriefDraft() {
 function createInitialState() {
   return {
     draftOwnerUserId: null,
+    linkedProjectId: null,
     projectTitle: "",
     rawRequest: "",
     submittedAt: null,
@@ -224,6 +228,20 @@ export function WorkspaceProvider({ children }) {
     }));
   }, []);
 
+  const updateRawRequest = useCallback((rawRequest) => {
+    setState((prev) => ({
+      ...prev,
+      rawRequest,
+    }));
+  }, []);
+
+  const setLinkedProjectId = useCallback((linkedProjectId) => {
+    setState((prev) => ({
+      ...prev,
+      linkedProjectId: linkedProjectId || null,
+    }));
+  }, []);
+
   const setAnalysisMode = useCallback((mode) => {
     setState((prev) => ({
       ...prev,
@@ -399,6 +417,7 @@ export function WorkspaceProvider({ children }) {
   const resetBriefDraft = useCallback(() => {
     setState((prev) => ({
       ...prev,
+      linkedProjectId: null,
       briefDraft: createEmptyBriefDraft(),
     }));
   }, []);
@@ -438,6 +457,8 @@ export function WorkspaceProvider({ children }) {
       submitProjectRequest,
       applyLiveAnalysis,
       updateProjectTitle,
+      updateRawRequest,
+      setLinkedProjectId,
       clearProjectRequest,
       setAnalysisMode,
       updateBriefField,
@@ -462,6 +483,8 @@ export function WorkspaceProvider({ children }) {
       submitProjectRequest,
       applyLiveAnalysis,
       updateProjectTitle,
+      updateRawRequest,
+      setLinkedProjectId,
       clearProjectRequest,
       setAnalysisMode,
       updateBriefField,

@@ -45,8 +45,12 @@ import { formatUnreadBadge, isRouteActive, matchesNavItem, normalizeRoutePath } 
 
 const AI_SIDEBAR_LINKS = [
   { href: "/create", label: "New Request", icon: Plus },
-  { href: "/analysis", label: "Analysis", icon: ScanSearch },
-  { href: "/brief", label: "Project Brief", icon: FileText },
+  {
+    href: "/brief-studio",
+    label: "Brief Studio",
+    icon: FileText,
+    matchPaths: ["/analysis", "/brief"],
+  },
 ];
 
 const CLIENT_SIDEBAR_LINKS = [
@@ -424,12 +428,7 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
                 </Link>
               )}
 
-              {accountRole === "client" ? (
-                <Link href="/create" className="btn btn--primary btn--sm">
-                  <Plus size={14} />
-                  <span>New Brief</span>
-                </Link>
-              ) : accountRole === "freelancer" ? (
+              {accountRole === "freelancer" ? (
                 <Link href="/freelancer/projects" className="btn btn--secondary btn--sm">
                   <Layers size={14} />
                   <span>My Projects</span>

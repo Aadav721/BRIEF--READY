@@ -10,7 +10,6 @@ import {
   FileText,
   Layers,
   Plus,
-  ScanSearch,
   ShieldCheck,
   Sparkles,
   Users,
@@ -383,13 +382,9 @@ function ClientDashboardContent() {
                 <span>Analyse Request</span>
               </Link>
             </MagneticWrap>
-            <Link href="/analysis" className="btn btn--secondary btn--sm">
-              <ScanSearch size={14} />
-              <span>View Analysis</span>
-            </Link>
-            <Link href="/brief" className="btn btn--secondary btn--sm">
+            <Link href="/brief-studio" className="btn btn--secondary btn--sm">
               <FileText size={14} />
-              <span>Brief Editor</span>
+              <span>Open Brief Studio</span>
             </Link>
           </div>
           {hasSessionDraft && (

@@ -160,7 +160,7 @@ export default function ProjectInputForm() {
         projectTitle: title,
         analysis: response.analysis,
       });
-      router.push("/analysis");
+      router.push("/brief-studio");
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -241,7 +241,7 @@ export default function ProjectInputForm() {
             />
 
             <p id="request-hint" className="form-hint">
-              Your original text remains visible throughout Analysis and the Project Brief Editor.
+              Your original text remains visible throughout Brief Studio.
             </p>
 
             {error && (

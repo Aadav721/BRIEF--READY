@@ -24,18 +24,15 @@ test("normalizeRoutePath strips queries, hashes, and trailing slashes safely", (
 test("isRouteActive accurately matches every Client and Freelancer sidebar route", () => {
   const clientRoutes = [
     "/create",
-    "/analysis",
-    "/brief",
+    "/brief-studio",
     "/client/dashboard",
     "/client/projects",
     "/client/execution",
     "/client/estimator",
-    "/client/recommendations",
     "/freelancers",
     "/client/milestones",
     "/client/messages",
     "/client/meetings",
-    "/client/notifications",
     "/client/reviews",
     "/client/disputes",
     "/client/history",
@@ -181,6 +178,25 @@ test("WorkspaceShell, RoleGuard, AuthProvider, and scoped boundaries enforce nav
   assert.match(guard, /profileLoading && !platformProfile/);
   assert.match(guard, /Retry/);
 
+  // AI sidebar links consolidate Analysis & Project Brief into Brief Studio.
+  const aiLinksMatch = shell.match(/const AI_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
+  assert.ok(aiLinksMatch, "AI_SIDEBAR_LINKS should exist");
+  assert.match(aiLinksMatch[1], /href:\s*"\/create"/);
+  assert.match(aiLinksMatch[1], /href:\s*"\/brief-studio"/);
+  assert.match(aiLinksMatch[1], /label:\s*"Brief Studio"/);
+  assert.doesNotMatch(aiLinksMatch[1], /href:\s*"\/analysis"|href:\s*"\/brief"|label:\s*"Analysis"|label:\s*"Project Brief"/);
+  assert.equal(
+    matchesNavItem("/analysis", { href: "/brief-studio", matchPaths: ["/analysis", "/brief"] }),
+    true
+  );
+  assert.equal(
+    matchesNavItem("/brief", { href: "/brief-studio", matchPaths: ["/analysis", "/brief"] }),
+    true
+  );
+
+  // Top-right header no longer renders the "New Brief" button.
+  assert.doesNotMatch(shell, /New Brief/);
+
   // Scoped loading & error boundaries keep WorkspaceShell visible.
   for (const rel of [
     "../app/client/loading.js",
@@ -188,6 +204,7 @@ test("WorkspaceShell, RoleGuard, AuthProvider, and scoped boundaries enforce nav
     "../app/freelancer/loading.js",
     "../app/freelancer/error.js",
     "../app/create/loading.js",
+    "../app/brief-studio/loading.js",
     "../app/analysis/loading.js",
     "../app/brief/loading.js",
   ]) {

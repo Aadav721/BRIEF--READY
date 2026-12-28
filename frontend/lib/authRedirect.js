@@ -43,6 +43,8 @@ export function isProtectedWorkspacePath(pathname) {
     pathname.startsWith("/analysis/") ||
     pathname === "/brief" ||
     pathname.startsWith("/brief/") ||
+    pathname === "/brief-studio" ||
+    pathname.startsWith("/brief-studio/") ||
     pathname === "/onboarding" ||
     pathname.startsWith("/onboarding/") ||
     pathname === "/client" ||
