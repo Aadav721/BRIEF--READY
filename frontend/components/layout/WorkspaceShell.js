@@ -24,7 +24,6 @@ import {
   Plus,
   ScanSearch,
   ShieldCheck,
-  Sparkles,
   Star,
   TrendingUp,
   User,
@@ -54,7 +53,6 @@ const AI_SIDEBAR_LINKS = [
 const CLIENT_SIDEBAR_LINKS = [
   { href: "/client/dashboard", label: "Overview", icon: LayoutGrid },
   { href: "/client/projects", label: "My Projects", icon: Layers },
-  { href: "/client/execution", label: "Execution Plans", icon: CheckSquare },
   { href: "/client/estimator", label: "Cost Estimator", icon: DollarSign },
   {
     href: "/freelancers",
@@ -72,9 +70,7 @@ const CLIENT_SIDEBAR_LINKS = [
 
 const FREELANCER_SIDEBAR_LINKS = [
   { href: "/freelancer/dashboard", label: "Overview", icon: LayoutGrid },
-  { href: "/freelancer/matches", label: "Smart Matches", icon: Sparkles },
   { href: "/freelancer/projects", label: "Active Projects", icon: Layers },
-  { href: "/freelancer/execution", label: "Execution Tasks", icon: CheckSquare },
   { href: "/freelancer/assistant", label: "Project Assistant", icon: ScanSearch },
   { href: "/freelancer/planner", label: "Work Planner", icon: Calendar },
   { href: "/freelancer/messages", label: "Messages & Files", icon: MessageSquare },

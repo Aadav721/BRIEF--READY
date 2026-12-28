@@ -272,6 +272,17 @@ class FreelancerInvitationResponseInput(BaseModel):
         return value.strip()
 
 
+class FreelancerAcceptOpportunityInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def trim_note(cls, value: str) -> str:
+        return value.strip()
+
+
 class FreelancerProgressUpdateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

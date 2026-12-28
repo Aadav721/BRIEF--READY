@@ -1,6 +1,5 @@
 /**
  * Client API helpers for BriefReady Round 3 features:
- * - Project Execution Intelligence
  * - Comprehensive Deliverable Verification & Revision Comparison
  * - Freelancer Trust & Credential Verification Profiles
  * - Portfolio AI Enhancement
@@ -24,58 +23,6 @@ function headers(token, json = false) {
 }
 
 const enc = encodeURIComponent;
-
-// Improvement 1 — Execution Intelligence
-export const generateExecutionPlan = (projectId, planningNotes, token) =>
-  apiRequest(`/api/v1/execution/projects/${enc(projectId)}/generate-plan`, {
-    method: "POST",
-    headers: headers(token, true),
-    body: JSON.stringify({ planning_notes: planningNotes || "" }),
-    timeoutMs: 65000,
-  });
-
-export const getProjectExecutionPlan = (projectId, token) =>
-  apiRequest(`/api/v1/execution/projects/${enc(projectId)}/plan`, {
-    headers: headers(token),
-    timeoutMs: 15000,
-  });
-
-export const approveExecutionPlan = (planId, payload, token) =>
-  apiRequest(`/api/v1/execution/plans/${enc(planId)}/approve`, {
-    method: "PATCH",
-    headers: headers(token, true),
-    body: JSON.stringify(payload),
-    timeoutMs: 25000,
-  });
-
-export const getMyExecutionTasks = (token) =>
-  apiRequest("/api/v1/execution/freelancer/my-tasks", {
-    headers: headers(token),
-    timeoutMs: 15000,
-  });
-
-export const createExecutionTask = (projectId, payload, token) =>
-  apiRequest(`/api/v1/execution/projects/${enc(projectId)}/tasks`, {
-    method: "POST",
-    headers: headers(token, true),
-    body: JSON.stringify(payload),
-    timeoutMs: 15000,
-  });
-
-export const updateExecutionTask = (taskId, payload, token) =>
-  apiRequest(`/api/v1/execution/tasks/${enc(taskId)}`, {
-    method: "PATCH",
-    headers: headers(token, true),
-    body: JSON.stringify(payload),
-    timeoutMs: 15000,
-  });
-
-export const analyzeProjectRisk = (projectId, token) =>
-  apiRequest(`/api/v1/execution/projects/${enc(projectId)}/analyze-risk`, {
-    method: "POST",
-    headers: headers(token),
-    timeoutMs: 60000,
-  });
 
 // Improvement 2 — Deliverable Verification & Revision Comparison
 export const verifyDeliverableComprehensive = (payload, token) =>

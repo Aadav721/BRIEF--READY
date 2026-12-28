@@ -26,7 +26,6 @@ test("isRouteActive accurately matches every Client and Freelancer sidebar route
     "/create",
     "/client/dashboard",
     "/client/projects",
-    "/client/execution",
     "/client/estimator",
     "/freelancers",
     "/client/deliverables",
@@ -54,9 +53,7 @@ test("isRouteActive accurately matches every Client and Freelancer sidebar route
 
   const freelancerRoutes = [
     "/freelancer/dashboard",
-    "/freelancer/matches",
     "/freelancer/projects",
-    "/freelancer/execution",
     "/freelancer/assistant",
     "/freelancer/planner",
     "/freelancer/messages",

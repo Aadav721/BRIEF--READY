@@ -243,6 +243,17 @@ class MeetingUpdateInput(BaseModel):
         return _opt_https_url(v)
 
 
+class MeetingReminderInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=400)
+
+    @field_validator("note")
+    @classmethod
+    def trim_note(cls, v: str) -> str:
+        return v.strip()
+
+
 class ProjectReviewInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

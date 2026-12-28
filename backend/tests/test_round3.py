@@ -1,4 +1,4 @@
-"""Round 3 tests: Execution Intelligence, Deliverable Verification, Trust, Admin, Calendar, Security."""
+"""Round 3 tests: Deliverable Verification, Trust, Admin, Calendar, Security."""
 
 from __future__ import annotations
 
@@ -12,16 +12,12 @@ from fastapi.testclient import TestClient
 
 from app.api.routes.calendar import _safe_ics_escape, _sign_state, _verify_state
 from app.api.routes.collaboration import _extract_attachment_text
-from app.api.routes.execution import _compute_progress, _detect_dependency_warnings
 from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.config import Settings
-from app.db.supabase_rest import SupabaseRestError
 from app.main import create_app
 from app.schemas.round3 import (
     DeliverableVerificationAIOutput,
     DeliverableVerificationRow,
-    ExecutionPlanAIOutput,
-    ExecutionTaskAIItem,
     PortfolioEnhanceAIOutput,
 )
 from app.services.certificates.verifier import analyze_certificate_bytes
@@ -64,9 +60,6 @@ def test_round3_unauthenticated_endpoints_return_401() -> None:
     tc = TestClient(app)
     fake_id = str(uuid4())
     for method, path in [
-        ("GET", f"/api/v1/execution/projects/{fake_id}/plan"),
-        ("POST", f"/api/v1/execution/projects/{fake_id}/generate-plan"),
-        ("GET", "/api/v1/execution/freelancer/my-tasks"),
         ("POST", "/api/v1/collab/ai/verify-deliverable"),
         ("POST", "/api/v1/collab/ai/compare-submissions"),
         ("POST", "/api/v1/collab/ai/enhance-portfolio"),
@@ -82,60 +75,21 @@ def test_round3_unauthenticated_endpoints_return_401() -> None:
         assert r.status_code == 401, f"Expected 401 for {method} {path}, got {r.status_code}"
 
 
-def test_execution_helpers_progress_and_dependency_warnings() -> None:
-    tasks = [
-        {"task_key": "T-1", "status": "NOT_STARTED", "dependencies": []},
-        {"task_key": "T-2", "status": "IN_PROGRESS", "dependencies": ["T-1"]},
-        {"task_key": "T-3", "status": "COMPLETED", "dependencies": ["T-99"]},
-    ]
-    prog = _compute_progress(tasks)
-    assert prog["total"] == 3
-    assert prog["counts"]["COMPLETED"] == 1
-    assert prog["percent_completed"] == 33
-    warnings = _detect_dependency_warnings(tasks)
-    assert any("T-2" in w and "T-1" in w for w in warnings)
-    assert any("T-99" in w for w in warnings)
-
-
-def test_execution_plan_forbidden_for_freelancer_and_graceful_pre_migration() -> None:
-    uid = str(uuid4())
-    pid = str(uuid4())
-    tc = _client_with_user(_make_settings(), uid)
-
-    async def fake_fl_req(self, method, path, **kwargs):
-        if path == "profiles":
-            return [{"id": uid, "account_role": "freelancer"}]
-        return []
-
-    with patch("app.db.supabase_rest.SupabaseRestClient.request", new=fake_fl_req):
-        r = tc.post(f"/api/v1/execution/projects/{pid}/generate-plan", headers=_auth_headers(), json={})
-        assert r.status_code == 403
-
-    async def fake_cl_req(self, method, path, **kwargs):
-        if path == "profiles":
-            return [{"id": uid, "account_role": "client"}]
-        if path == "client_projects":
-            return [{"id": pid, "client_user_id": uid, "title": "Test App", "description": "Build an app", "approved_brief_snapshot": {"confirmed_requirements": []}}]
-        if path in ("execution_plans", "execution_tasks"):
-            raise SupabaseRestError("relation \"public.execution_plans\" does not exist", status_code=404)
-        return []
-
-    fake_ai = ExecutionPlanAIOutput(
-        summary="2-week plan",
-        tasks=[ExecutionTaskAIItem(task_key="T-1", title="Setup", description="Init repo", priority="HIGH", estimated_hours=4, suggested_days_from_start=2, dependencies=[], acceptance_criteria=["CI green"])],
-        missing_tasks=["Deployment checklist TBC"],
-        risk_status="AT_RISK",
-        risk_explanation="Deadline not specified yet.",
-        risk_recommendations=["Confirm final deadline."],
-    )
-    with patch("app.db.supabase_rest.SupabaseRestClient.request", new=fake_cl_req), \
-         patch("app.api.routes.execution.generate_execution_plan_ai", new=AsyncMock(return_value=(fake_ai, "gemini-3.1-flash-lite"))):
-        r2 = tc.post(f"/api/v1/execution/projects/{pid}/generate-plan", headers=_auth_headers(), json={})
-        assert r2.status_code == 201
-        body = r2.json()
-        assert body["persisted"] is False
-        assert body["migration_required"] is True
-        assert body["tasks"][0]["status"] == "NOT_STARTED"
+def test_removed_execution_endpoints_return_404() -> None:
+    app = create_app(settings=_make_settings())
+    tc = TestClient(app)
+    fake_id = str(uuid4())
+    for method, path in [
+        ("GET", f"/api/v1/execution/projects/{fake_id}/plan"),
+        ("POST", f"/api/v1/execution/projects/{fake_id}/generate-plan"),
+        ("PATCH", f"/api/v1/execution/plans/{fake_id}/approve"),
+        ("GET", "/api/v1/execution/freelancer/my-tasks"),
+        ("POST", f"/api/v1/execution/projects/{fake_id}/tasks"),
+        ("PATCH", f"/api/v1/execution/tasks/{fake_id}"),
+        ("POST", f"/api/v1/execution/projects/{fake_id}/analyze-risk"),
+    ]:
+        r = tc.request(method, path)
+        assert r.status_code == 404, f"Expected 404 for removed {method} {path}, got {r.status_code}"
 
 
 def test_admin_endpoints_reject_client_and_freelancer() -> None:

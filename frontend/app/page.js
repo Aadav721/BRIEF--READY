@@ -32,9 +32,9 @@ const PORTAL_CARDS = [
     href: "/login/freelancer",
     code: "MOD 03",
     badge: "FREELANCER",
-    title: "Smart Matches",
-    desc: "Discover published client opportunities matched to your declared skills and verified profile.",
-    meta: "SKILL SCORING",
+    title: "Active Projects",
+    desc: "Filter open client opportunities by skill, budget, or timeline, review approved briefs, and accept projects directly.",
+    meta: "DISCOVERY & ACCEPT",
   },
   {
     href: "/login/freelancer",

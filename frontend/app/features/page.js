@@ -71,8 +71,8 @@ const FEATURE_GROUPS = [
   {
     icon: CheckSquareIcon,
     tone: "violet",
-    tag: "EXECUTION",
-    title: "Execution Tasks & Deliverables",
+    tag: "DELIVERY",
+    title: "Deliverables & Client Review",
     desc: "Track deliverables through submission, feedback, revision requests, and final client approval.",
   },
   {
@@ -137,7 +137,7 @@ export default function FeaturesPage() {
               </h1>
               <p className="br-lead br-subpage-lead">
                 BriefReady pairs AI project requirement management with structured briefs,
-                advisory cost planning, freelancer discovery, and role-isolated execution tools.
+                advisory cost planning, freelancer discovery, and role-isolated delivery tools.
               </p>
               <div className="br-hero__ctas">
                 <Link href="/signup" className="br-pill br-pill--primary">

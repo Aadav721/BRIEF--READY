@@ -23,6 +23,7 @@ from app.schemas.collaboration import (
     FreelancerTaskInput,
     FreelancerTaskUpdateInput,
     MeetingInput,
+    MeetingReminderInput,
     MeetingUpdateInput,
     PortfolioPermissionInput,
     PortfolioShowcaseInput,
@@ -1189,11 +1190,43 @@ async def list_conversations(
     client = _rest(request)
     role = await _get_role(client, current_user, token)
     try:
-        sels = await client.request("GET", "project_freelancer_selections", bearer_token=token, params={"select": "id,project_id,client_user_id,freelancer_user_id,shared_project_title,shared_organization_name,workflow_status,updated_at", "order": "updated_at.desc"})
-        msgs = await client.request("GET", "project_messages", bearer_token=token, params={"select": "id,selection_id,sender_user_id,sender_role,body,read_at,created_at", "order": "created_at.desc", "limit": "500"})
+        sels = await client.request(
+            "GET",
+            "project_freelancer_selections",
+            bearer_token=token,
+            params={
+                "select": (
+                    "id,project_id,client_user_id,freelancer_user_id,"
+                    "shared_project_title,shared_organization_name,"
+                    "freelancer_response_note,workflow_status,updated_at"
+                ),
+                "order": "updated_at.desc",
+            },
+        )
+        msgs = await client.request(
+            "GET",
+            "project_messages",
+            bearer_token=token,
+            params={
+                "select": "id,selection_id,sender_user_id,sender_role,body,read_at,created_at",
+                "order": "created_at.desc",
+                "limit": "500",
+            },
+        )
+        atts = await client.request(
+            "GET",
+            "project_attachments",
+            bearer_token=token,
+            params={
+                "select": "id,selection_id,uploader_role,original_filename,file_size_bytes,created_at",
+                "order": "created_at.desc",
+                "limit": "500",
+            },
+        )
     except SupabaseRestError as exc:
         raise _http_err(exc) from exc
 
+    sel_list = sels if isinstance(sels, list) else []
     latest_by_sel: dict[str, dict[str, Any]] = {}
     unread_by_sel: dict[str, int] = {}
     for m in msgs if isinstance(msgs, list) else []:
@@ -1203,10 +1236,79 @@ async def list_conversations(
         if str(m.get("sender_user_id")) != str(current_user.id) and not m.get("read_at"):
             unread_by_sel[sid] = unread_by_sel.get(sid, 0) + 1
 
-    convos = [
-        {**s, "latest_message": latest_by_sel.get(str(s["id"])), "unread_count": unread_by_sel.get(str(s["id"]), 0)}
-        for s in (sels if isinstance(sels, list) else [])
-    ]
+    att_count_by_sel: dict[str, int] = {}
+    latest_att_by_sel: dict[str, dict[str, Any]] = {}
+    for a in atts if isinstance(atts, list) else []:
+        sid = str(a.get("selection_id"))
+        att_count_by_sel[sid] = att_count_by_sel.get(sid, 0) + 1
+        if sid not in latest_att_by_sel:
+            latest_att_by_sel[sid] = a
+
+    # Resolve ONLY display_name for counterparties in the caller's own RLS-scoped selections.
+    counterparty_ids = sorted(
+        {
+            str(s.get("client_user_id") if role == "freelancer" else s.get("freelancer_user_id"))
+            for s in sel_list
+            if (s.get("client_user_id") if role == "freelancer" else s.get("freelancer_user_id"))
+        }
+    )
+    name_map: dict[str, str] = {}
+    if counterparty_ids and client.is_admin_configured:
+        try:
+            id_filter = ",".join(counterparty_ids[:100])
+            p_rows = await client.request(
+                "GET",
+                "profiles",
+                use_service_role=True,
+                params={"id": f"in.({id_filter})", "select": "id,display_name"},
+            )
+            for row in p_rows if isinstance(p_rows, list) else []:
+                rid = str(row.get("id") or "")
+                dname = str(row.get("display_name") or "").strip()
+                if rid and dname:
+                    name_map[rid] = dname
+        except SupabaseRestError:
+            name_map = {}
+
+    accepted_statuses = {
+        "ACCEPTED",
+        "WORK_IN_PROGRESS",
+        "SUBMITTED_FOR_REVIEW",
+        "REVISION_REQUESTED",
+        "COMPLETED",
+    }
+    convos: list[dict[str, Any]] = []
+    for s in sel_list:
+        sid = str(s["id"])
+        cp_id = str(s.get("client_user_id") if role == "freelancer" else s.get("freelancer_user_id") or "")
+        fallback_name = (
+            str(s.get("shared_organization_name") or "").strip() or "Client"
+            if role == "freelancer"
+            else "Freelancer"
+        )
+        cp_name = name_map.get(cp_id) or fallback_name
+        cp_role = "client" if role == "freelancer" else "freelancer"
+        wf = str(s.get("workflow_status") or "INVITED")
+        latest_msg = latest_by_sel.get(sid)
+        sort_ts = (latest_msg.get("created_at") if isinstance(latest_msg, dict) else None) or s.get("updated_at") or ""
+        convos.append(
+            {
+                **s,
+                "counterparty_name": cp_name,
+                "counterparty_role": cp_role,
+                "is_accepted": wf in accepted_statuses,
+                "latest_message": latest_msg,
+                "unread_count": unread_by_sel.get(sid, 0),
+                "attachment_count": att_count_by_sel.get(sid, 0),
+                "latest_attachment": latest_att_by_sel.get(sid),
+                "_sort_ts": str(sort_ts),
+            }
+        )
+
+    # Sort accepted projects first, then by most recent message/update timestamp.
+    convos.sort(key=lambda item: (item["is_accepted"], item["_sort_ts"]), reverse=True)
+    for item in convos:
+        item.pop("_sort_ts", None)
     return {"role": role, "conversations": convos}
 
 
@@ -1430,9 +1532,16 @@ async def propose_meeting(
     client = _rest(request)
     role = await _get_role(client, current_user, token)
     try:
-        sel_rows = await client.request("GET", "project_freelancer_selections", bearer_token=token, params={"id": f"eq.{selection_id}", "select": "id,project_id"})
+        sel_rows = await client.request(
+            "GET",
+            "project_freelancer_selections",
+            bearer_token=token,
+            params={"id": f"eq.{selection_id}", "select": "id,project_id,workflow_status"},
+        )
         if not isinstance(sel_rows, list) or not sel_rows:
             raise HTTPException(status_code=404, detail="Project collaboration not found.")
+        if sel_rows[0].get("workflow_status") == "DECLINED":
+            raise HTTPException(status_code=409, detail="Meetings cannot be proposed on a declined collaboration.")
         body = {
             "project_id": sel_rows[0]["project_id"],
             "selection_id": str(selection_id),
@@ -1471,6 +1580,116 @@ async def update_meeting(
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Meeting not found.")
     return {"meeting": rows[0]}
+
+
+@router.post("/meetings/{meeting_id}/remind")
+async def send_meeting_reminder(
+    meeting_id: UUID,
+    payload: MeetingReminderInput,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer),
+) -> dict[str, Any]:
+    """Send an in-app meeting reminder notification to the other collaboration party."""
+    client = _rest(request)
+    role = await _get_role(client, current_user, token)
+    try:
+        mtg_rows = await client.request(
+            "GET",
+            "project_meetings",
+            bearer_token=token,
+            params={"id": f"eq.{meeting_id}", "select": "*"},
+        )
+    except SupabaseRestError as exc:
+        raise _http_err(exc) from exc
+    if not isinstance(mtg_rows, list) or not mtg_rows:
+        raise HTTPException(status_code=404, detail="Meeting not found.")
+    mtg = mtg_rows[0]
+
+    if mtg.get("status") in ("CANCELLED", "DECLINED", "COMPLETED"):
+        raise HTTPException(
+            status_code=409,
+            detail="Reminders can only be sent for proposed, rescheduled, or accepted meetings.",
+        )
+
+    try:
+        sel_rows = await client.request(
+            "GET",
+            "project_freelancer_selections",
+            bearer_token=token,
+            params={
+                "id": f"eq.{mtg['selection_id']}",
+                "select": "id,project_id,client_user_id,freelancer_user_id,shared_project_title,workflow_status",
+            },
+        )
+        profile_rows = await client.request(
+            "GET",
+            "profiles",
+            bearer_token=token,
+            params={"id": f"eq.{current_user.id}", "select": "id,display_name"},
+        )
+    except SupabaseRestError as exc:
+        raise _http_err(exc) from exc
+    if not isinstance(sel_rows, list) or not sel_rows:
+        raise HTTPException(status_code=404, detail="Project collaboration not found.")
+    sel = sel_rows[0]
+    if sel.get("workflow_status") == "DECLINED":
+        raise HTTPException(status_code=409, detail="Cannot send a reminder on a declined collaboration.")
+
+    if not client.is_admin_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SUPABASE_SERVICE_ROLE_KEY is required on the backend to send meeting reminders.",
+        )
+
+    is_client = str(sel.get("client_user_id")) == str(current_user.id)
+    recipient_id = str(sel["freelancer_user_id"] if is_client else sel["client_user_id"])
+    recipient_role = "freelancer" if is_client else "client"
+    link_path = "/freelancer/meetings" if is_client else "/client/meetings"
+
+    sender_name = (
+        str(profile_rows[0].get("display_name") or "").strip()
+        if isinstance(profile_rows, list) and profile_rows
+        else ""
+    ) or ("Client" if role == "client" else "Freelancer")
+
+    mtg_title = str(mtg.get("title") or "Project Meeting").strip()[:120]
+    project_title = str(sel.get("shared_project_title") or "Project").strip()[:120]
+    start_raw = str(mtg.get("start_at") or "")
+    tz = str(mtg.get("timezone") or "UTC")
+    body = f'{sender_name} sent a reminder for "{mtg_title}" ({project_title}) scheduled at {start_raw} ({tz}).'
+    if payload.note:
+        body = f'{body} Note: "{payload.note}"'
+    body = body[:1000]
+
+    minute_bucket = int(datetime.now(timezone.utc).timestamp() // 60)
+    dedupe_key = f"mtg-rem-{meeting_id}-{current_user.id}-{minute_bucket}"
+    try:
+        inserted = await client.request(
+            "POST",
+            "notifications",
+            use_service_role=True,
+            params={"on_conflict": "dedupe_key"},
+            json_body={
+                "user_id": recipient_id,
+                "category": "MEETING",
+                "title": f"Meeting Reminder: {mtg_title}"[:160],
+                "body": body,
+                "related_project_id": str(mtg.get("project_id") or sel["project_id"]),
+                "link_path": link_path,
+                "dedupe_key": dedupe_key,
+            },
+            prefer="resolution=ignore-duplicates,return=representation",
+        )
+    except SupabaseRestError as exc:
+        raise _http_err(exc) from exc
+
+    already_sent = not (isinstance(inserted, list) and len(inserted) > 0)
+    return {
+        "reminded": True,
+        "recipient_role": recipient_role,
+        "already_sent_recently": already_sent,
+    }
 
 
 @router.get("/reviews")

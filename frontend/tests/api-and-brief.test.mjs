@@ -538,7 +538,19 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
     assert.match(src, /<RoleGuard requiredRole="client">/);
     assert.equal(isProtectedWorkspacePath(`/client/${r}`), true);
   }
-  const freeNewRoutes = ["assistant", "matches", "planner", "portfolio", "performance", "messages", "notifications", "meetings", "history", "reviews"];
+  // Legacy /freelancer/matches redirects to consolidated /freelancer/projects (Smart Matches removed)
+  const freeMatchesSrc = readFileSync(new URL("../app/freelancer/matches/page.js", import.meta.url), "utf8");
+  assert.match(freeMatchesSrc, /redirect\("\/freelancer\/projects"\)/);
+
+  // Active Projects embeds filtering, save toggle, and direct accept flow
+  assert.match(freeProjectsSrc, /getSmartProjectMatches/);
+  assert.match(freeProjectsSrc, /saveOpportunity/);
+  assert.match(freeProjectsSrc, /acceptOpenOpportunity/);
+  assert.doesNotMatch(freeProjectsSrc, /\/freelancer\/matches/);
+
+  assert.doesNotMatch(shellSrc, /href:\s*"\/freelancer\/matches"|label:\s*"Smart Matches"/);
+
+  const freeNewRoutes = ["assistant", "planner", "portfolio", "performance", "messages", "notifications", "meetings", "history", "reviews"];
   for (const r of freeNewRoutes) {
     const src = readFileSync(new URL(`../app/freelancer/${r}/page.js`, import.meta.url), "utf8");
     assert.match(src, /<RoleGuard requiredRole="freelancer">/);
@@ -624,7 +636,7 @@ test("unified Brief Studio completeness, snapshot, and markdown formatting", () 
   assert.deepEqual(snapshot.project_brief.dependencies, ["Brand kit"]);
 });
 
-test("Round 3 admin console protection, role separation, and execution routes", () => {
+test("Round 3 admin console protection, role separation, and execution removal", () => {
   assert.equal(isProtectedWorkspacePath("/admin"), true);
 
   const roleGuard = readFileSync(new URL("../components/auth/RoleGuard.js", import.meta.url), "utf8");
@@ -632,19 +644,14 @@ test("Round 3 admin console protection, role separation, and execution routes", 
   assert.match(roleGuard, /Admin roles cannot be self-assigned/i);
 
   const workspaceShell = readFileSync(new URL("../components/layout/WorkspaceShell.js", import.meta.url), "utf8");
-  assert.match(workspaceShell, /\/client\/execution/);
-  assert.match(workspaceShell, /\/freelancer\/execution/);
+  assert.doesNotMatch(workspaceShell, /\/client\/execution|\/freelancer\/execution|Execution Plans|Execution Tasks/);
   assert.match(workspaceShell, /accountRole === "admin"/);
+
+  const round3Api = readFileSync(new URL("../lib/round3Api.js", import.meta.url), "utf8");
+  assert.doesNotMatch(round3Api, /\/api\/v1\/execution\//);
 
   const adminPage = readFileSync(new URL("../app/admin/page.js", import.meta.url), "utf8");
   assert.match(adminPage, /<RoleGuard requiredRole="admin">/);
-
-  const clientExec = readFileSync(new URL("../app/client/execution/page.js", import.meta.url), "utf8");
-  assert.match(clientExec, /<RoleGuard requiredRole="client">/);
-
-  const freelancerExec = readFileSync(new URL("../app/freelancer/execution/page.js", import.meta.url), "utf8");
-  assert.match(freelancerExec, /<RoleGuard requiredRole="freelancer">/);
-  assert.doesNotMatch(freelancerExec, /href="\/create"|href="\/analysis"|href="\/brief"|analyzeProjectRequest/);
 
   const roleLogin = readFileSync(new URL("../components/auth/RoleLoginForm.js", import.meta.url), "utf8");
   assert.match(roleLogin, /next=\{`\/onboarding\?intent=\$\{expectedRole\}`\}/);
@@ -761,4 +768,23 @@ test("hydrateWorkspaceFromSavedProject restores brief draft and strips TBC place
   assert.match(clientProjectsPage, /canEditProjectBrief/);
   assert.match(clientProjectsPage, /Edit Project Brief/);
   assert.match(clientProjectsPage, /\/create\?projectId=/);
+});
+
+test("MessagesHub separates accepted project channels, shows shared files and partner names, and keeps empty state", () => {
+  const hubSrc = readFileSync(new URL("../components/collaboration/MessagesHub.js", import.meta.url), "utf8");
+  assert.match(hubSrc, /Accepted Projects \(/);
+  assert.match(hubSrc, /Invited \/ Other \(/);
+  assert.match(hubSrc, /Shared Files for This Project \(/);
+  assert.match(hubSrc, /counterparty_name/);
+  assert.match(hubSrc, /attachment_count/);
+  assert.match(hubSrc, /reqSeqRef\.current/);
+  assert.match(hubSrc, /No active conversations yet/);
+});
+
+test("MeetingsManager allows both sent clients and accepted freelancers to propose meetings and send reminders", () => {
+  const mtgSrc = readFileSync(new URL("../components/collaboration/MeetingsManager.js", import.meta.url), "utf8");
+  assert.match(mtgSrc, /sendMeetingReminder/);
+  assert.match(mtgSrc, /Send Reminder/);
+  assert.match(mtgSrc, /workflow_status !== "DECLINED"/);
+  assert.match(mtgSrc, /Proposed by/);
 });

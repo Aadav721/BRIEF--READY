@@ -108,6 +108,8 @@ export const proposeMeeting = (selectionId, payload, token) =>
   apiRequest(`/api/v1/collab/selections/${enc(selectionId)}/meetings`, { method: "POST", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 15000 });
 export const updateMeeting = (meetingId, payload, token) =>
   apiRequest(`/api/v1/collab/meetings/${enc(meetingId)}`, { method: "PATCH", headers: headers(token, true), body: JSON.stringify(payload), timeoutMs: 12000 });
+export const sendMeetingReminder = (meetingId, note, token) =>
+  apiRequest(`/api/v1/collab/meetings/${enc(meetingId)}/remind`, { method: "POST", headers: headers(token, true), body: JSON.stringify({ note: note || "" }), timeoutMs: 12000 });
 export const listReviews = (token) =>
   apiRequest("/api/v1/collab/reviews", { headers: headers(token), timeoutMs: 12000 });
 export const submitProjectReview = (selectionId, payload, token) =>

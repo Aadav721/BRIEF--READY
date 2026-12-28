@@ -1,5 +1,4 @@
 """Pydantic v2 schemas for Round 3 features:
-- AI-Powered End-to-End Project Execution Intelligence
 - Upgraded AI Deliverable Verification & Revision Comparison
 - Intelligent Trust & Credential Verification + Admin Review
 - Portfolio AI Enhancement & Admin Certificate Review Governance
@@ -7,15 +6,11 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ExecutionTaskStatus = Literal["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "COMPLETED"]
-ExecutionRiskStatus = Literal["ON_TRACK", "AT_RISK", "DELAYED"]
-TaskPriority = Literal["LOW", "MEDIUM", "HIGH"]
 VerificationCheckStatus = Literal["PASS", "NEEDS_REVIEW", "MISSING", "INCOMPLETE"]
 AdminCertDecision = Literal["VERIFIED", "REJECTED", "UNVERIFIED", "EXPIRED"]
 
@@ -31,78 +26,6 @@ def _opt_https(value: str | None) -> str | None:
     if any(ch in cleaned for ch in ("\r", "\n", "\t", " ")):
         raise ValueError("URL cannot contain whitespace or control characters.")
     return cleaned
-
-
-# ── Improvement 1: Project Execution Intelligence ────────────────────────────
-
-
-class ExecutionTaskAIItem(BaseModel):
-    task_key: str
-    title: str
-    description: str
-    priority: TaskPriority
-    estimated_hours: float
-    suggested_days_from_start: int
-    dependencies: list[str]
-    acceptance_criteria: list[str]
-
-
-class ExecutionPlanAIOutput(BaseModel):
-    summary: str
-    tasks: list[ExecutionTaskAIItem]
-    missing_tasks: list[str]
-    risk_status: ExecutionRiskStatus
-    risk_explanation: str
-    risk_recommendations: list[str]
-
-
-class ExecutionRiskAIOutput(BaseModel):
-    risk_status: ExecutionRiskStatus
-    risk_explanation: str
-    delay_indicators: list[str]
-    missing_tasks: list[str]
-    client_recommendations: list[str]
-    freelancer_recommendations: list[str]
-
-
-class ExecutionPlanGenerateInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    planning_notes: str = Field(default="", max_length=1500)
-
-
-class ApproveExecutionPlanInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    assign_freelancer_id: UUID | None = None
-
-
-class ExecutionTaskCreateInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    task_key: str = Field(..., min_length=1, max_length=40)
-    title: str = Field(..., min_length=2, max_length=200)
-    description: str = Field(default="", max_length=3000)
-    assigned_freelancer_id: UUID | None = None
-    acceptance_criteria: list[str] = Field(default_factory=list, max_length=15)
-    dependencies: list[str] = Field(default_factory=list, max_length=15)
-    priority: TaskPriority = "MEDIUM"
-    estimated_hours: float | None = Field(default=None, ge=0.5, le=500)
-    suggested_due_date: date | None = None
-
-
-class ExecutionTaskUpdateInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: ExecutionTaskStatus | None = None
-    blocked_reason: str | None = Field(default=None, max_length=1000)
-    title: str | None = Field(default=None, min_length=2, max_length=200)
-    description: str | None = Field(default=None, max_length=3000)
-    priority: TaskPriority | None = None
-    acceptance_criteria: list[str] | None = Field(default=None, max_length=15)
-    dependencies: list[str] | None = Field(default=None, max_length=15)
-    estimated_hours: float | None = Field(default=None, ge=0.5, le=500)
-    suggested_due_date: date | None = None
 
 
 # ── Improvement 2: Comprehensive Deliverable Verification ────────────────────

@@ -218,3 +218,161 @@ def test_meeting_validation_rules() -> None:
             headers={"Authorization": "Bearer fake-token"},
         )
         assert bad_url.status_code == 422
+
+
+def test_conversations_separate_multiple_accepted_projects_with_files_and_names() -> None:
+    from unittest.mock import PropertyMock
+
+    app = create_app(_settings())
+    free_id = uuid4()
+    client_a = uuid4()
+    client_b = uuid4()
+    sel_a = uuid4()
+    sel_b = uuid4()
+    sel_inv = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=free_id)
+
+    with (
+        patch("app.api.routes.collaboration.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
+        patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
+    ):
+        mock_req.side_effect = [
+            [{"id": str(free_id), "account_role": "freelancer"}],
+            [
+                {"id": str(sel_inv), "project_id": str(uuid4()), "client_user_id": str(client_a), "freelancer_user_id": str(free_id), "shared_project_title": "Pending Invite", "shared_organization_name": "Org A", "workflow_status": "INVITED", "updated_at": "2026-12-28T15:00:00Z"},
+                {"id": str(sel_a), "project_id": str(uuid4()), "client_user_id": str(client_a), "freelancer_user_id": str(free_id), "shared_project_title": "Bakery Website", "shared_organization_name": "GreenLeaf", "workflow_status": "ACCEPTED", "updated_at": "2026-12-28T12:00:00Z"},
+                {"id": str(sel_b), "project_id": str(uuid4()), "client_user_id": str(client_b), "freelancer_user_id": str(free_id), "shared_project_title": "Clinic Portal", "shared_organization_name": "CarePlus", "workflow_status": "WORK_IN_PROGRESS", "updated_at": "2026-12-28T13:00:00Z"},
+            ],
+            [
+                {"id": "m-b", "selection_id": str(sel_b), "sender_user_id": str(client_b), "sender_role": "client", "body": "Please review updated wireframes.", "read_at": None, "created_at": "2026-12-28T14:00:00Z"},
+                {"id": "m-a", "selection_id": str(sel_a), "sender_user_id": str(client_a), "sender_role": "client", "body": "Welcome aboard!", "read_at": "2026-12-28T12:30:00Z", "created_at": "2026-12-28T12:05:00Z"},
+            ],
+            [
+                {"id": "att-1", "selection_id": str(sel_a), "uploader_role": "client", "original_filename": "menu.pdf", "file_size_bytes": 24000, "created_at": "2026-12-28T12:10:00Z"},
+                {"id": "att-2", "selection_id": str(sel_a), "uploader_role": "client", "original_filename": "logo.png", "file_size_bytes": 12000, "created_at": "2026-12-28T12:12:00Z"},
+            ],
+            [
+                {"id": str(client_a), "display_name": "Aadav K"},
+                {"id": str(client_b), "display_name": "Maya R"},
+            ],
+        ]
+        resp = TestClient(app).get("/api/v1/collab/conversations", headers={"Authorization": "Bearer fake-token"})
+        assert resp.status_code == 200
+        convos = resp.json()["conversations"]
+        assert len(convos) == 3
+        # Accepted projects come before INVITED, ordered by latest activity
+        assert [c["shared_project_title"] for c in convos] == ["Clinic Portal", "Bakery Website", "Pending Invite"]
+        assert convos[0]["counterparty_name"] == "Maya R"
+        assert convos[0]["unread_count"] == 1
+        assert convos[0]["attachment_count"] == 0
+        assert convos[0]["is_accepted"] is True
+        assert convos[1]["counterparty_name"] == "Aadav K"
+        assert convos[1]["unread_count"] == 0
+        assert convos[1]["attachment_count"] == 2
+        assert convos[1]["is_accepted"] is True
+        assert convos[2]["is_accepted"] is False
+        # Ensure zero email or private fields leaked
+        for c in convos:
+            assert "email" not in c
+
+    # Empty state returns empty list cleanly
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(free_id), "account_role": "freelancer"}],
+            [],
+            [],
+            [],
+        ]
+        empty_resp = TestClient(app).get("/api/v1/collab/conversations", headers={"Authorization": "Bearer fake-token"})
+        assert empty_resp.status_code == 200
+        assert empty_resp.json()["conversations"] == []
+
+
+def test_meeting_proposal_and_reminder_for_both_client_and_freelancer() -> None:
+    from unittest.mock import PropertyMock
+
+    app = create_app(_settings())
+    client_id = uuid4()
+    freelancer_id = uuid4()
+    proj_id = uuid4()
+    sel_id = uuid4()
+    mtg_id = uuid4()
+
+    # 1. Unauthenticated remind -> 401
+    assert TestClient(app).post(f"/api/v1/collab/meetings/{mtg_id}/remind", json={}).status_code == 401
+
+    # 2. Freelancer on ACCEPTED selection sends reminder to client -> notifies client
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=freelancer_id)
+    with (
+        patch("app.api.routes.collaboration.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
+        patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
+    ):
+        mock_req.side_effect = [
+            [{"id": str(freelancer_id), "account_role": "freelancer"}],
+            [{"id": str(mtg_id), "project_id": str(proj_id), "selection_id": str(sel_id), "title": "Kickoff Sync", "start_at": "2026-12-30T10:00:00Z", "timezone": "Asia/Kolkata", "status": "PROPOSED"}],
+            [{"id": str(sel_id), "project_id": str(proj_id), "client_user_id": str(client_id), "freelancer_user_id": str(freelancer_id), "shared_project_title": "Bakery Website", "workflow_status": "ACCEPTED"}],
+            [{"id": str(freelancer_id), "display_name": "Priya S"}],
+            [{"id": "notif-rem-1"}],
+        ]
+        res = TestClient(app).post(
+            f"/api/v1/collab/meetings/{mtg_id}/remind",
+            json={"note": "Sharing agenda in 5 mins"},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert res.status_code == 200
+        assert res.json() == {"reminded": True, "recipient_role": "client", "already_sent_recently": False}
+        notif_call = mock_req.call_args_list[4]
+        assert notif_call.args[1] == "notifications"
+        assert notif_call.kwargs["use_service_role"] is True
+        assert notif_call.kwargs["json_body"]["user_id"] == str(client_id)
+        assert notif_call.kwargs["json_body"]["category"] == "MEETING"
+        assert notif_call.kwargs["json_body"]["link_path"] == "/client/meetings"
+        assert "Priya S" in notif_call.kwargs["json_body"]["body"]
+
+    # 3. Client on INVITED selection sends reminder to freelancer; duplicate within same minute flags already_sent_recently
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=client_id)
+    with (
+        patch("app.api.routes.collaboration.SupabaseRestClient.is_admin_configured", new_callable=PropertyMock, return_value=True),
+        patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req,
+    ):
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(mtg_id), "project_id": str(proj_id), "selection_id": str(sel_id), "title": "Kickoff Sync", "start_at": "2026-12-30T10:00:00Z", "timezone": "Asia/Kolkata", "status": "ACCEPTED"}],
+            [{"id": str(sel_id), "project_id": str(proj_id), "client_user_id": str(client_id), "freelancer_user_id": str(freelancer_id), "shared_project_title": "Bakery Website", "workflow_status": "INVITED"}],
+            [{"id": str(client_id), "display_name": "Aadav K"}],
+            [],  # ignored duplicate within 1-min bucket
+        ]
+        res2 = TestClient(app).post(
+            f"/api/v1/collab/meetings/{mtg_id}/remind",
+            json={},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert res2.status_code == 200
+        assert res2.json() == {"reminded": True, "recipient_role": "freelancer", "already_sent_recently": True}
+        assert mock_req.call_args_list[4].kwargs["json_body"]["link_path"] == "/freelancer/meetings"
+
+    # 4. Proposing meeting on DECLINED selection -> 409
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(sel_id), "project_id": str(proj_id), "workflow_status": "DECLINED"}],
+        ]
+        bad = TestClient(app).post(
+            f"/api/v1/collab/selections/{sel_id}/meetings",
+            json={"title": "Too Late", "start_at": "2026-12-30T10:00:00Z", "end_at": "2026-12-30T11:00:00Z"},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert bad.status_code == 409
+
+    # 5. Reminder on COMPLETED meeting -> 409
+    with patch("app.api.routes.collaboration.SupabaseRestClient.request", new_callable=AsyncMock) as mock_req:
+        mock_req.side_effect = [
+            [{"id": str(client_id), "account_role": "client"}],
+            [{"id": str(mtg_id), "project_id": str(proj_id), "selection_id": str(sel_id), "status": "COMPLETED"}],
+        ]
+        bad_rem = TestClient(app).post(
+            f"/api/v1/collab/meetings/{mtg_id}/remind",
+            json={},
+            headers={"Authorization": "Bearer fake-token"},
+        )
+        assert bad_rem.status_code == 409

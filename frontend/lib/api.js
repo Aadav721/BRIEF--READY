@@ -682,6 +682,15 @@ export async function getOpenOpportunityDetail(projectId, accessToken) {
   });
 }
 
+export async function acceptOpenOpportunity(projectId, note, accessToken) {
+  return apiRequest(`/api/v1/platform/opportunities/${encodeURIComponent(projectId)}/accept`, {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ note: note || "" }),
+    timeoutMs: 15000,
+  });
+}
+
 export async function approveClientProjectBrief(projectId, payload, accessToken) {
   return apiRequest(`/api/v1/platform/client/projects/${encodeURIComponent(projectId)}/approve-brief`, {
     method: "POST",

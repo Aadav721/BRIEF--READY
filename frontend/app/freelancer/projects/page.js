@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -10,6 +10,7 @@ import ProjectMessageThread from "@/components/project/ProjectMessageThread";
 import TechnicalProposalsPanel from "@/components/project/TechnicalProposalsPanel";
 import { useAuth } from "@/components/providers/AuthProvider";
 import {
+  acceptOpenOpportunity,
   createProjectSubmission,
   getOpenOpportunityDetail,
   listOpenOpportunities,
@@ -19,6 +20,7 @@ import {
   respondToProjectInvitation,
   updateFreelancerProjectProgress,
 } from "@/lib/api";
+import { getSmartProjectMatches, saveOpportunity, unsaveOpportunity } from "@/lib/collabApi";
 
 const WORKFLOW_STEPS = [
   "Available Projects",
@@ -31,6 +33,14 @@ const WORKFLOW_STEPS = [
   "Project Completed",
 ];
 
+const EMPTY_FILTERS = {
+  skill: "",
+  category: "",
+  complexity: "",
+  budgetMin: "",
+  maxDurationDays: "",
+};
+
 function statusVariant(status) {
   if (status === "COMPLETED") return "confirmed";
   if (status === "ACCEPTED" || status === "WORK_IN_PROGRESS") return "connected";
@@ -42,7 +52,13 @@ function statusVariant(status) {
 function FreelancerProjectsContent() {
   const { getAccessToken } = useAuth();
   const [opportunities, setOpportunities] = useState([]);
+  const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
+  const [savedOnly, setSavedOnly] = useState(false);
   const [expandedOpp, setExpandedOpp] = useState({});
+  const [acceptingProjectId, setAcceptingProjectId] = useState(null);
+  const [acceptNote, setAcceptNote] = useState("");
+  const [savingId, setSavingId] = useState(null);
   const [selections, setSelections] = useState([]);
   const [subsBySelection, setSubsBySelection] = useState({});
   const [msgsBySelection, setMsgsBySelection] = useState({});
@@ -51,58 +67,161 @@ function FreelancerProjectsContent() {
   const [subDraft, setSubDraft] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [filterLoading, setFilterLoading] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((type, message) => {
     setToast({ type, message });
-    window.setTimeout(() => setToast(null), 3200);
+    window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  const refreshData = useCallback(async () => {
-    const token = await getAccessToken();
-    if (!token) return;
-    const [oppRes, selRes] = await Promise.all([
-      listOpenOpportunities(token),
-      listSelections(token),
-    ]);
-    if (oppRes.ok && Array.isArray(oppRes.data?.opportunities)) {
-      setOpportunities(oppRes.data.opportunities);
-    } else if (!oppRes.ok) {
-      setError(oppRes.error || "Unable to load available projects.");
-    }
-    if (selRes.ok && Array.isArray(selRes.data?.selections)) {
-      const sels = selRes.data.selections;
-      setSelections(sels);
-      const nextProgress = {};
-      sels.forEach((s) => {
-        nextProgress[s.id] = Math.min(99, s.progress_percent ?? 0);
-      });
-      setProgressDraft((prev) => ({ ...nextProgress, ...prev }));
+  const fetchOpportunities = useCallback(
+    async (token, activeFilters) => {
+      const matchRes = await getSmartProjectMatches(activeFilters, token);
+      if (matchRes.ok && Array.isArray(matchRes.data?.matches)) {
+        return { ok: true, items: matchRes.data.matches };
+      }
+      // Fallback to raw sanitized open opportunities if matching metadata fails transiently.
+      const fallbackRes = await listOpenOpportunities(token);
+      if (fallbackRes.ok && Array.isArray(fallbackRes.data?.opportunities)) {
+        return { ok: true, items: fallbackRes.data.opportunities };
+      }
+      return {
+        ok: false,
+        error: matchRes.error || fallbackRes.error || "Unable to load available projects.",
+      };
+    },
+    []
+  );
 
-      const [subEntries, msgEntries] = await Promise.all([
-        Promise.all(
-          sels.map(async (s) => {
-            const sr = await listProjectSubmissions(s.id, token);
-            return [s.id, sr.ok && Array.isArray(sr.data?.submissions) ? sr.data.submissions : []];
-          })
-        ),
-        Promise.all(
-          sels.map(async (s) => {
-            const mr = await listProjectMessages(s.id, token);
-            return [s.id, mr.ok && Array.isArray(mr.data?.messages) ? mr.data.messages : []];
-          })
-        ),
+  const refreshData = useCallback(
+    async (filtersOverride = null) => {
+      const token = await getAccessToken();
+      if (!token) return;
+      const activeFilters = filtersOverride ?? appliedFilters;
+      const [oppRes, selRes] = await Promise.all([
+        fetchOpportunities(token, activeFilters),
+        listSelections(token),
       ]);
-      setSubsBySelection(Object.fromEntries(subEntries));
-      setMsgsBySelection(Object.fromEntries(msgEntries));
-    }
-    setLoading(false);
-  }, [getAccessToken]);
+      if (oppRes.ok) {
+        setOpportunities(oppRes.items);
+        setError("");
+      } else {
+        setError(oppRes.error);
+      }
+      if (selRes.ok && Array.isArray(selRes.data?.selections)) {
+        const sels = selRes.data.selections;
+        setSelections(sels);
+        const nextProgress = {};
+        sels.forEach((s) => {
+          nextProgress[s.id] = Math.min(99, s.progress_percent ?? 0);
+        });
+        setProgressDraft((prev) => ({ ...nextProgress, ...prev }));
+
+        const [subEntries, msgEntries] = await Promise.all([
+          Promise.all(
+            sels.map(async (s) => {
+              const sr = await listProjectSubmissions(s.id, token);
+              return [s.id, sr.ok && Array.isArray(sr.data?.submissions) ? sr.data.submissions : []];
+            })
+          ),
+          Promise.all(
+            sels.map(async (s) => {
+              const mr = await listProjectMessages(s.id, token);
+              return [s.id, mr.ok && Array.isArray(mr.data?.messages) ? mr.data.messages : []];
+            })
+          ),
+        ]);
+        setSubsBySelection(Object.fromEntries(subEntries));
+        setMsgsBySelection(Object.fromEntries(msgEntries));
+      }
+      setLoading(false);
+      setFilterLoading(false);
+    },
+    [appliedFilters, fetchOpportunities, getAccessToken]
+  );
 
   useEffect(() => {
     refreshData();
   }, [refreshData]);
+
+  const selectionsByProjectId = useMemo(() => {
+    const map = {};
+    for (const s of selections) {
+      if (s.project_id) map[String(s.project_id)] = s;
+    }
+    return map;
+  }, [selections]);
+
+  const visibleOpportunities = useMemo(() => {
+    if (!savedOnly) return opportunities;
+    return opportunities.filter((op) => Boolean(op.is_saved));
+  }, [opportunities, savedOnly]);
+
+  const hasActiveFilters = useMemo(
+    () =>
+      Boolean(
+        draftFilters.skill ||
+          draftFilters.category ||
+          draftFilters.complexity ||
+          draftFilters.budgetMin ||
+          draftFilters.maxDurationDays ||
+          appliedFilters.skill ||
+          appliedFilters.category ||
+          appliedFilters.complexity ||
+          appliedFilters.budgetMin ||
+          appliedFilters.maxDurationDays ||
+          savedOnly
+      ),
+    [appliedFilters, draftFilters, savedOnly]
+  );
+
+  const handleApplyFilters = async (event) => {
+    event?.preventDefault();
+    const next = {
+      skill: draftFilters.skill.trim(),
+      category: draftFilters.category.trim(),
+      complexity: draftFilters.complexity,
+      budgetMin: draftFilters.budgetMin,
+      maxDurationDays: draftFilters.maxDurationDays,
+    };
+    setFilterLoading(true);
+    setAppliedFilters(next);
+    await refreshData(next);
+  };
+
+  const handleClearFilters = async () => {
+    setDraftFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
+    setSavedOnly(false);
+    setFilterLoading(true);
+    await refreshData(EMPTY_FILTERS);
+  };
+
+  const handleToggleSave = async (op) => {
+    if (!op?.project_id || savingId) return;
+    setSavingId(op.project_id);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = op.is_saved
+        ? await unsaveOpportunity(op.project_id, token)
+        : await saveOpportunity(op.project_id, token);
+      if (!res.ok) {
+        notify("error", res.error || "Unable to update saved state.");
+        return;
+      }
+      setOpportunities((prev) =>
+        prev.map((item) =>
+          item.project_id === op.project_id ? { ...item, is_saved: !op.is_saved } : item
+        )
+      );
+      notify("success", op.is_saved ? "Removed from saved projects." : "Project saved.");
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   const handleToggleOpportunity = async (projectId) => {
     if (expandedOpp[projectId]) {
@@ -123,6 +242,36 @@ function FreelancerProjectsContent() {
     setExpandedOpp((prev) => ({ ...prev, [projectId]: res.data.opportunity }));
   };
 
+  const handleConfirmAcceptOpportunity = async (op) => {
+    if (!op?.project_id || busyId) return;
+    setBusyId(op.project_id);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await acceptOpenOpportunity(op.project_id, acceptNote.trim(), token);
+      if (!res.ok) {
+        notify("error", res.error || "Unable to accept this project right now.");
+        return;
+      }
+      setAcceptingProjectId(null);
+      setAcceptNote("");
+      setExpandedOpp((prev) => {
+        const next = { ...prev };
+        delete next[op.project_id];
+        return next;
+      });
+      notify(
+        "success",
+        res.data?.already_accepted
+          ? "You have already accepted this project."
+          : `Accepted "${op.title}"! The client has been notified.`
+      );
+      await refreshData();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleRespond = async (selectionId, decision) => {
     setBusyId(selectionId);
     try {
@@ -133,7 +282,12 @@ function FreelancerProjectsContent() {
         notify("error", res.error || "Unable to update invitation response.");
         return;
       }
-      notify("success", decision === "ACCEPTED" ? "Project accepted! You can now start work." : "Project invitation declined.");
+      notify(
+        "success",
+        decision === "ACCEPTED"
+          ? "Project accepted! The client has been notified and you can start work."
+          : "Project invitation declined."
+      );
       await refreshData();
     } finally {
       setBusyId(null);
@@ -218,7 +372,7 @@ function FreelancerProjectsContent() {
           <p className="card-subtitle">Loading assignments…</p>
         ) : selections.length === 0 ? (
           <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
-            No client invitations or assigned projects yet. Keep your profile and verified certificates up to date so clients can invite you.
+            No active or invited projects yet. Browse Available Client Projects below to view approved briefs and accept an open project.
           </p>
         ) : (
           <div className="analysis-stack" style={{ marginTop: "1rem" }}>
@@ -428,20 +582,97 @@ function FreelancerProjectsContent() {
       </section>
 
       <section className="card">
-        <h2 className="card-title">Available Client Projects ({opportunities.length})</h2>
+        <h2 className="card-title">Available Client Projects ({visibleOpportunities.length})</h2>
         <p className="card-subtitle">
-          Read-only sanitized listings published by clients. Private client drafts, budgets, and reference documents remain protected.
+          Filter open listings by skill, category, complexity, budget, or timeline — save projects, inspect approved briefs, and accept a project to notify the client.
         </p>
+
+        <form onSubmit={handleApplyFilters} style={{ marginTop: "1rem" }} aria-label="Filter available projects">
+          <div className="discovery-filter-grid">
+            <input
+              className="text-input"
+              placeholder="Skill (e.g. Next.js)"
+              value={draftFilters.skill}
+              onChange={(e) => setDraftFilters({ ...draftFilters, skill: e.target.value })}
+            />
+            <input
+              className="text-input"
+              placeholder="Category"
+              value={draftFilters.category}
+              onChange={(e) => setDraftFilters({ ...draftFilters, category: e.target.value })}
+            />
+            <select
+              className="select-input"
+              value={draftFilters.complexity}
+              onChange={(e) => setDraftFilters({ ...draftFilters, complexity: e.target.value })}
+              aria-label="Filter by complexity"
+            >
+              <option value="">Any complexity</option>
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+            </select>
+            <input
+              className="text-input"
+              type="number"
+              min={0}
+              placeholder="Min budget"
+              value={draftFilters.budgetMin}
+              onChange={(e) => setDraftFilters({ ...draftFilters, budgetMin: e.target.value })}
+            />
+            <input
+              className="text-input"
+              type="number"
+              min={1}
+              placeholder="Max days"
+              value={draftFilters.maxDurationDays}
+              onChange={(e) => setDraftFilters({ ...draftFilters, maxDurationDays: e.target.value })}
+            />
+          </div>
+          <div className="platform-inline-actions" style={{ marginTop: "0.75rem" }}>
+            <button type="submit" className="btn btn--secondary btn--sm" disabled={filterLoading}>
+              {filterLoading ? "Filtering…" : "Apply Filters"}
+            </button>
+            <button
+              type="button"
+              className={`btn btn--sm ${savedOnly ? "btn--primary" : "btn--ghost"}`}
+              aria-pressed={savedOnly}
+              onClick={() => setSavedOnly((prev) => !prev)}
+            >
+              {savedOnly ? "Saved Only ★" : "Saved Only"}
+            </button>
+            {hasActiveFilters && (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilters}>
+                Clear Filters
+              </button>
+            )}
+          </div>
+        </form>
+
         {loading ? (
-          <p className="card-subtitle">Loading available projects…</p>
-        ) : opportunities.length === 0 ? (
-          <p className="tbc-line" style={{ marginTop: "0.75rem" }}>
-            No open client projects published yet.
+          <p className="card-subtitle" style={{ marginTop: "1rem" }}>Loading available projects…</p>
+        ) : visibleOpportunities.length === 0 ? (
+          <p className="tbc-line" style={{ marginTop: "1rem" }}>
+            {savedOnly
+              ? "No saved projects match your current filters."
+              : "No published open opportunities match your filters right now."}
           </p>
         ) : (
           <div className="analysis-stack" style={{ marginTop: "1rem" }}>
-            {opportunities.map((op) => {
+            {visibleOpportunities.map((op) => {
               const detail = expandedOpp[op.project_id];
+              const existingSel = selectionsByProjectId[String(op.project_id)];
+              const existingWf = existingSel?.workflow_status || null;
+              const isAcceptOpen = acceptingProjectId === op.project_id;
+              const matchedSet = new Set(
+                Array.isArray(op.matching_skills) ? op.matching_skills.map((s) => String(s).toLowerCase()) : []
+              );
+              const allSkills = Array.isArray(op.required_skills) && op.required_skills.length > 0
+                ? op.required_skills
+                : Array.isArray(op.matching_skills)
+                  ? op.matching_skills
+                  : [];
+
               return (
                 <article key={op.project_id} className="project-row-card analysis-stack">
                   <div className="card-header">
@@ -452,28 +683,123 @@ function FreelancerProjectsContent() {
                         {op.brief_approved && (
                           <StatusBadge label="Approved Brief Available" variant="confirmed" className="status-badge--compact" />
                         )}
+                        {typeof op.match_percent === "number" && (
+                          <StatusBadge label={`Match: ${op.match_percent}%`} variant="confirmed" className="status-badge--compact" />
+                        )}
+                        {op.complexity && (
+                          <StatusBadge label={op.complexity} variant="neutral" className="status-badge--compact" />
+                        )}
                       </div>
                       <p className="card-subtitle">
                         {op.organization_name ? `${op.organization_name} · ` : ""}
-                        {op.deadline ? `Deadline: ${op.deadline}` : "Deadline: To Be Confirmed"}
+                        {op.category ? `${op.category} · ` : ""}
+                        {op.budget_min || op.budget_max
+                          ? `${op.currency || "INR"} ${op.budget_min ?? 0}–${op.budget_max ?? "?"}`
+                          : "Budget: To Be Confirmed"}
+                        {op.estimated_duration_days ? ` · ~${op.estimated_duration_days} days` : ""}
+                        {op.deadline ? ` · Deadline: ${op.deadline}` : " · Deadline: To Be Confirmed"}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--sm"
-                      onClick={() => handleToggleOpportunity(op.project_id)}
-                    >
-                      {detail ? "Hide Details" : "View Details & Approved Brief"}
-                    </button>
+                    <div className="platform-inline-actions">
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={savingId === op.project_id}
+                        onClick={() => handleToggleSave(op)}
+                      >
+                        {op.is_saved ? "Saved ★" : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        onClick={() => handleToggleOpportunity(op.project_id)}
+                      >
+                        {detail ? "Hide Details" : "View Details"}
+                      </button>
+                      {existingWf === "DECLINED" ? (
+                        <StatusBadge label="DECLINED" variant="unclear" className="status-badge--compact" />
+                      ) : existingWf && existingWf !== "INVITED" ? (
+                        <StatusBadge label={existingWf} variant={statusVariant(existingWf)} className="status-badge--compact" />
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          disabled={busyId === op.project_id}
+                          onClick={() => {
+                            if (isAcceptOpen) {
+                              setAcceptingProjectId(null);
+                              setAcceptNote("");
+                            } else {
+                              setAcceptingProjectId(op.project_id);
+                              setAcceptNote("");
+                            }
+                          }}
+                        >
+                          Accept Project
+                        </button>
+                      )}
+                    </div>
                   </div>
+
                   <p className="project-row-card__desc">{op.summary}</p>
-                  {Array.isArray(op.required_skills) && op.required_skills.length > 0 && (
+
+                  {allSkills.length > 0 && (
                     <div className="badge-row">
-                      {op.required_skills.map((s) => (
-                        <span key={s} className="skill-chip">{s}</span>
-                      ))}
+                      {allSkills.map((s) => {
+                        const isMatched = matchedSet.has(String(s).toLowerCase());
+                        return (
+                          <span key={s} className="skill-chip">
+                            {isMatched ? `✓ ${s}` : s}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
+
+                  {Array.isArray(op.reasons) && op.reasons.length > 0 && (
+                    <ul className="plain-list">
+                      {op.reasons.map((r, i) => <li key={i}>{r}</li>)}
+                    </ul>
+                  )}
+
+                  {isAcceptOpen && (
+                    <div className="project-subblock analysis-stack" role="region" aria-label={`Confirm accepting ${op.title}`}>
+                      <strong>Accept &ldquo;{op.title}&rdquo; &amp; Notify Client</strong>
+                      <p className="card-subtitle">
+                        Accepting assigns this project to you, moves it into your active assignments above, and sends a notification directly to the client.
+                      </p>
+                      <input
+                        type="text"
+                        className="text-input"
+                        maxLength={1000}
+                        placeholder="Optional message to the client (e.g. Ready to start and share next steps)…"
+                        value={acceptNote}
+                        onChange={(e) => setAcceptNote(e.target.value)}
+                      />
+                      <div className="platform-inline-actions">
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          disabled={busyId === op.project_id}
+                          onClick={() => handleConfirmAcceptOpportunity(op)}
+                        >
+                          {busyId === op.project_id ? "Accepting…" : "Confirm & Accept Project"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          disabled={busyId === op.project_id}
+                          onClick={() => {
+                            setAcceptingProjectId(null);
+                            setAcceptNote("");
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {detail && (
                     <>
                       {Array.isArray(detail.deliverable_titles) && detail.deliverable_titles.length > 0 && (
@@ -502,11 +828,11 @@ function FreelancerProjectsContent() {
 export default function FreelancerProjectsPage() {
   return (
     <WorkspaceShell
-      title="Freelancer Projects"
-      description="Browse available client projects, view approved project briefs, respond to invitations, track progress, submit deliverables, and communicate with clients."
+      title="Active Projects"
+      description="Filter open client projects, save favorites, view approved project briefs, accept projects to notify clients, track progress, and submit deliverables."
       breadcrumbs={[
         { label: "Freelancer Dashboard", href: "/freelancer/dashboard" },
-        { label: "Projects" },
+        { label: "Active Projects" },
       ]}
     >
       <RoleGuard requiredRole="freelancer">
