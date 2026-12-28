@@ -44,12 +44,11 @@ import { useWorkspaceUI } from "@/components/providers/WorkspaceUIProvider";
 import { formatUnreadBadge, isRouteActive, matchesNavItem, normalizeRoutePath } from "@/lib/navigation";
 
 const AI_SIDEBAR_LINKS = [
-  { href: "/create", label: "New Request", icon: Plus },
   {
-    href: "/brief-studio",
-    label: "Brief Studio",
-    icon: FileText,
-    matchPaths: ["/analysis", "/brief"],
+    href: "/create",
+    label: "New Project",
+    icon: Plus,
+    matchPaths: ["/brief-studio", "/analysis", "/brief"],
   },
 ];
 

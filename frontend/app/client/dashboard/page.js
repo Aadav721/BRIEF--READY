@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Compass,
   DollarSign,
-  FileText,
   Layers,
   Plus,
   ShieldCheck,
@@ -121,12 +120,12 @@ function ClientDashboardContent() {
             <MagneticWrap>
               <Link href="/create" className="btn btn--primary">
                 <Plus size={16} />
-                <span>New AI Request</span>
+                <span>New Project</span>
               </Link>
             </MagneticWrap>
             <Link href="/client/projects" className="btn btn--secondary">
               <Layers size={15} />
-              <span>Create Project</span>
+              <span>My Projects</span>
             </Link>
           </div>
           <div className="wsc-hero__meta">
@@ -296,7 +295,7 @@ function ClientDashboardContent() {
                 Create a project directly or analyze a raw client request with BriefReady AI first.
               </p>
               <Link href="/create" className="btn btn--primary btn--sm">
-                Analyse First Request
+                Start New Project
               </Link>
             </div>
           ) : (
@@ -379,13 +378,9 @@ function ClientDashboardContent() {
             <MagneticWrap>
               <Link href="/create" className="btn btn--primary btn--sm">
                 <Plus size={14} />
-                <span>Analyse Request</span>
+                <span>New Project</span>
               </Link>
             </MagneticWrap>
-            <Link href="/brief-studio" className="btn btn--secondary btn--sm">
-              <FileText size={14} />
-              <span>Open Brief Studio</span>
-            </Link>
           </div>
           {hasSessionDraft && (
             <div className="ws-draft-notice">
@@ -461,9 +456,9 @@ export default function ClientDashboardPage() {
       breadcrumbs={[{ label: "Client Dashboard" }]}
       actions={
         <MagneticWrap>
-          <Link href="/client/projects" className="btn btn--primary">
-            <Plus size={16} />
-            <span>Create Project</span>
+          <Link href="/client/projects" className="btn btn--secondary btn--sm">
+            <Layers size={15} />
+            <span>My Projects</span>
           </Link>
         </MagneticWrap>
       }

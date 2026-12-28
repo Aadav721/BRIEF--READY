@@ -52,8 +52,16 @@ class ProjectRequestInput(BaseModel):
         max_length=20000,
         validation_alias=AliasChoices("original_request", "raw_request"),
     )
-    project_title: str | None = Field(default=None, max_length=200)
+    project_title: str = Field(..., min_length=2, max_length=200)
     context_notes: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("project_title")
+    @classmethod
+    def reject_blank_title(cls, value: str) -> str:
+        stripped = value.strip()
+        if len(stripped) < 2:
+            raise ValueError("Project title is required and must contain at least 2 non-whitespace characters.")
+        return stripped
 
     @field_validator("original_request")
     @classmethod

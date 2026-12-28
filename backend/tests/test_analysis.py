@@ -157,13 +157,30 @@ def test_empty_and_short_and_oversized_requests_rejected() -> None:
     app = make_app(provider=FakeProvider([]))
     with TestClient(app) as client:
         for bad in ("", "   ", "too short"):
-            resp = client.post("/api/v1/analysis", json={"original_request": bad})
+            resp = client.post(
+                "/api/v1/analysis",
+                json={"project_title": "Valid Title", "original_request": bad},
+            )
             assert resp.status_code == 422
             assert "detail" in resp.json()
 
         too_long = "a" * 20001
-        resp_long = client.post("/api/v1/analysis", json={"original_request": too_long})
+        resp_long = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Valid Title", "original_request": too_long},
+        )
         assert resp_long.status_code == 422
+
+        # Mandatory project_title validation (missing, empty, whitespace-only, too short, too long)
+        missing_title = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        assert missing_title.status_code == 422
+        for bad_title in ("", "   ", "A", "T" * 201):
+            bad_t_resp = client.post(
+                "/api/v1/analysis",
+                json={"project_title": bad_title, "original_request": SAMPLE_REQUEST},
+            )
+            assert bad_t_resp.status_code == 422
+            assert "detail" in bad_t_resp.json()
 
 
 def test_missing_api_key_returns_503_no_fake_results() -> None:
@@ -178,7 +195,10 @@ def test_missing_api_key_returns_503_no_fake_results() -> None:
     )
     app = make_app(settings=settings)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "  Modern Website  ", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 503
         assert "OPENAI_API_KEY" in resp.json()["detail"]
         assert "confirmed_requirements" not in resp.json()
@@ -200,9 +220,13 @@ def test_valid_analysis_success_response_contract() -> None:
     fake = FakeProvider([make_valid_draft()])
     app = make_app(provider=fake)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "  Modern Website  ", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 200
         body = resp.json()
+        assert body["project_title"] == "Modern Website"
         assert body["original_request"] == SAMPLE_REQUEST
         assert body["metadata"]["provider"] == "mock-openai"
         assert body["metadata"]["excerpt_validation_passed"] is True
@@ -242,7 +266,10 @@ def test_invalid_excerpt_triggers_one_controlled_retry_and_recovers() -> None:
     fake = FakeProvider([bad, good])
     app = make_app(provider=fake)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Modern Website", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 200
         body = resp.json()
         assert body["metadata"]["regeneration_attempted"] is True
@@ -258,7 +285,10 @@ def test_invalid_excerpt_persisting_after_retry_returns_502() -> None:
     fake = FakeProvider([bad1, bad2])
     app = make_app(provider=fake)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Modern Website", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 502
         assert "excerpt validation" in resp.json()["detail"].lower()
         assert len(fake.calls) == 2
@@ -269,7 +299,10 @@ def test_missing_requirement_with_fabricated_excerpt_fails_after_retry() -> None
     fake = FakeProvider([bad, bad])
     app = make_app(provider=fake)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Modern Website", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 502
 
 
@@ -284,7 +317,10 @@ def test_provider_timeout_rate_limit_auth_and_invalid_responses() -> None:
     for exc, expected_status in cases:
         app = make_app(provider=FakeProvider([exc]))
         with TestClient(app) as client:
-            resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+            resp = client.post(
+                "/api/v1/analysis",
+                json={"project_title": "Modern Website", "original_request": SAMPLE_REQUEST},
+            )
             assert resp.status_code == expected_status
             assert "sk-" not in resp.text
             assert "Traceback" not in resp.text
@@ -293,7 +329,7 @@ def test_provider_timeout_rate_limit_auth_and_invalid_responses() -> None:
 @pytest.mark.anyio
 async def test_openai_provider_adapter_success_and_error_mapping() -> None:
     req = httpx2.Request("POST", "https://api.openai.com/v1/chat/completions")
-    payload = ProjectRequestInput(original_request=SAMPLE_REQUEST)
+    payload = ProjectRequestInput(project_title="Modern Website", original_request=SAMPLE_REQUEST)
     valid_draft = make_valid_draft()
 
     class FakeCompletions:

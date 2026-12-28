@@ -3,17 +3,17 @@ import RoleGuard from "@/components/auth/RoleGuard";
 import ProjectInputForm from "@/components/project/ProjectInputForm";
 
 export const metadata = {
-  title: "New Project Request — BriefReady",
+  title: "New Project — BriefReady",
 };
 
 export default function CreateProjectPage() {
   return (
     <WorkspaceShell
-      title="Let's Understand Your Project."
-      description="Paste the project request you received or plan to submit. We'll help identify what is clear and what needs clarification."
+      title="New Project"
+      description="Create your project, run verified AI requirement analysis, refine the structured brief, and save or publish in one workflow."
       breadcrumbs={[
         { label: "Client Dashboard", href: "/client/dashboard" },
-        { label: "New Request" },
+        { label: "New Project" },
       ]}
     >
       <RoleGuard requiredRole="client">

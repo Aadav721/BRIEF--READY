@@ -224,7 +224,7 @@ def test_health_stays_public_while_me_and_analysis_require_bearer_jwt() -> None:
 
             ana = client.post(
                 "/api/v1/analysis",
-                json={"original_request": "Build a modern website quickly with login."},
+                json={"project_title": "Website Project", "original_request": "Build a modern website quickly with login."},
                 headers=headers,
             )
             assert ana.status_code == 401

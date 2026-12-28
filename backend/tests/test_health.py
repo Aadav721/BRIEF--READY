@@ -123,7 +123,8 @@ def test_missing_requirement_forbids_source_excerpt() -> None:
 
 def test_prompt_messages_use_unique_boundary_tags() -> None:
     payload = ProjectRequestInput(
-        original_request="Build a modern website quickly with login and payment features."
+        project_title="Modern Website",
+        original_request="Build a modern website quickly with login and payment features.",
     )
     m1 = build_analysis_messages(payload)
     m2 = build_analysis_messages(payload)
@@ -145,7 +146,8 @@ async def test_unconfigured_ai_provider_fails_closed(test_settings: Settings) ->
     provider = get_ai_provider(test_settings)
     assert provider.is_configured is False
     payload = ProjectRequestInput(
-        original_request="Build a modern website quickly with login and payment features."
+        project_title="Modern Website",
+        original_request="Build a modern website quickly with login and payment features.",
     )
     with pytest.raises(AIProviderNotConfiguredError):
         await provider.analyze_request(payload)

@@ -114,7 +114,7 @@ function isDefinedText(value) {
 
 export function computeBriefCompleteness({ projectTitle, briefDraft = {}, confirmedCount = 0 }) {
   const checks = [
-    { key: "title", label: "Project Title", anchor: "#section-01-request", done: isDefinedText(projectTitle) },
+    { key: "title", label: "Project Title", anchor: "#section-01-project", done: isDefinedText(projectTitle) },
     { key: "overview", label: "Project Overview", anchor: "#brief-overview", done: isDefinedText(briefDraft.overview) },
     { key: "objectives", label: "Objectives", anchor: "#brief-objective", done: isDefinedText(briefDraft.objectives) },
     { key: "audience", label: "Target Audience", anchor: "#brief-audience", done: isDefinedText(briefDraft.targetAudience) },

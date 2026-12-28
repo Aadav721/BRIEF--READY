@@ -37,7 +37,7 @@ def _assemble_output(
     regeneration_attempted: bool,
 ) -> ProjectBriefOutput:
     """Convert a verified AIAnalysisDraft into the validated public response schema."""
-    title = (draft.project_title or payload.project_title or "Untitled Project").strip()
+    title = (payload.project_title or draft.project_title or "Untitled Project").strip()
     if len(title) < 2:
         title = "Untitled Project"
 

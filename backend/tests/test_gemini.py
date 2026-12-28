@@ -192,7 +192,10 @@ def test_missing_gemini_api_key_returns_503_and_does_not_use_openai_key() -> Non
     )
     app = make_app(settings=settings)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 503
         assert "GEMINI_API_KEY" in resp.json()["detail"]
         assert "confirmed_requirements" not in resp.json()
@@ -208,7 +211,10 @@ def test_missing_gemini_model_returns_503() -> None:
     )
     app = make_app(settings=settings)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 503
         assert "GEMINI_MODEL" in resp.json()["detail"]
 
@@ -233,7 +239,10 @@ def test_successful_mocked_gemini_response_through_api() -> None:
     )
     app = make_app(provider=provider)
     with TestClient(app) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 200
         body = resp.json()
         assert body["metadata"]["provider"] == "gemini"
@@ -263,7 +272,10 @@ def test_gemini_exact_excerpt_retry_and_rejection_on_invalid_quote() -> None:
         client=FakeAioClient(recovering_handler),
     )
     with TestClient(make_app(provider=provider)) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 200
         assert resp.json()["metadata"]["regeneration_attempted"] is True
         assert call_count == 2
@@ -280,14 +292,17 @@ def test_gemini_exact_excerpt_retry_and_rejection_on_invalid_quote() -> None:
         client=FakeAioClient(always_bad_handler),
     )
     with TestClient(make_app(provider=bad_provider)) as client:
-        resp = client.post("/api/v1/analysis", json={"original_request": SAMPLE_REQUEST})
+        resp = client.post(
+            "/api/v1/analysis",
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
+        )
         assert resp.status_code == 502
         assert "excerpt validation" in resp.json()["detail"].lower()
 
 
 @pytest.mark.anyio
 async def test_gemini_invalid_json_empty_and_blocked_responses() -> None:
-    payload = ProjectRequestInput(original_request=SAMPLE_REQUEST)
+    payload = ProjectRequestInput(project_title="Website Project", original_request=SAMPLE_REQUEST)
 
     bad_cases = [
         SimpleNamespace(parsed=None, text="{not valid json", candidates=[], prompt_feedback=None),
@@ -327,7 +342,7 @@ async def test_gemini_invalid_json_empty_and_blocked_responses() -> None:
 
 @pytest.mark.anyio
 async def test_gemini_error_mapping_and_secret_safety() -> None:
-    payload = ProjectRequestInput(original_request=SAMPLE_REQUEST)
+    payload = ProjectRequestInput(project_title="Website Project", original_request=SAMPLE_REQUEST)
 
     async def raise_timeout(**_kwargs):
         raise asyncio.TimeoutError("timed out")

@@ -363,7 +363,7 @@ def test_strict_role_separation_blocks_freelancer_from_ai_analysis_and_allows_cl
         mock_req.return_value = [{"id": str(freelancer_id), "account_role": "freelancer"}]
         res = TestClient(app).post(
             "/api/v1/analysis",
-            json={"original_request": SAMPLE_REQUEST},
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
             headers={"Authorization": "Bearer fake-token"},
         )
         assert res.status_code == 403
@@ -374,7 +374,7 @@ def test_strict_role_separation_blocks_freelancer_from_ai_analysis_and_allows_cl
         mock_req.return_value = [{"id": str(freelancer_id), "account_role": None}]
         res_unset = TestClient(app).post(
             "/api/v1/analysis",
-            json={"original_request": SAMPLE_REQUEST},
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
             headers={"Authorization": "Bearer fake-token"},
         )
         assert res_unset.status_code == 403
@@ -385,7 +385,7 @@ def test_strict_role_separation_blocks_freelancer_from_ai_analysis_and_allows_cl
         mock_req.return_value = [{"id": str(client_id), "account_role": "client"}]
         res_ok = TestClient(app).post(
             "/api/v1/analysis",
-            json={"original_request": SAMPLE_REQUEST},
+            json={"project_title": "Website Project", "original_request": SAMPLE_REQUEST},
             headers={"Authorization": "Bearer fake-token"},
         )
         assert res_ok.status_code == 200

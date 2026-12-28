@@ -24,7 +24,6 @@ test("normalizeRoutePath strips queries, hashes, and trailing slashes safely", (
 test("isRouteActive accurately matches every Client and Freelancer sidebar route", () => {
   const clientRoutes = [
     "/create",
-    "/brief-studio",
     "/client/dashboard",
     "/client/projects",
     "/client/execution",
@@ -178,19 +177,22 @@ test("WorkspaceShell, RoleGuard, AuthProvider, and scoped boundaries enforce nav
   assert.match(guard, /profileLoading && !platformProfile/);
   assert.match(guard, /Retry/);
 
-  // AI sidebar links consolidate Analysis & Project Brief into Brief Studio.
+  // AI sidebar links consolidate into one single New Project entry point.
   const aiLinksMatch = shell.match(/const AI_SIDEBAR_LINKS = \[([\s\S]*?)\];/);
   assert.ok(aiLinksMatch, "AI_SIDEBAR_LINKS should exist");
   assert.match(aiLinksMatch[1], /href:\s*"\/create"/);
-  assert.match(aiLinksMatch[1], /href:\s*"\/brief-studio"/);
-  assert.match(aiLinksMatch[1], /label:\s*"Brief Studio"/);
-  assert.doesNotMatch(aiLinksMatch[1], /href:\s*"\/analysis"|href:\s*"\/brief"|label:\s*"Analysis"|label:\s*"Project Brief"/);
+  assert.match(aiLinksMatch[1], /label:\s*"New Project"/);
+  assert.doesNotMatch(aiLinksMatch[1], /href:\s*"\/brief-studio"|href:\s*"\/analysis"|href:\s*"\/brief"|label:\s*"Brief Studio"|label:\s*"New Request"|label:\s*"Analysis"|label:\s*"Project Brief"/);
   assert.equal(
-    matchesNavItem("/analysis", { href: "/brief-studio", matchPaths: ["/analysis", "/brief"] }),
+    matchesNavItem("/brief-studio", { href: "/create", matchPaths: ["/brief-studio", "/analysis", "/brief"] }),
     true
   );
   assert.equal(
-    matchesNavItem("/brief", { href: "/brief-studio", matchPaths: ["/analysis", "/brief"] }),
+    matchesNavItem("/analysis", { href: "/create", matchPaths: ["/brief-studio", "/analysis", "/brief"] }),
+    true
+  );
+  assert.equal(
+    matchesNavItem("/brief", { href: "/create", matchPaths: ["/brief-studio", "/analysis", "/brief"] }),
     true
   );
 

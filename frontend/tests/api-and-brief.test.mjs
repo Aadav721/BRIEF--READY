@@ -463,6 +463,19 @@ test("ProjectInputForm checks access token before submitting and uses session_ex
   assert.match(formSrc, /error=session_expired/);
   assert.doesNotMatch(formSrc, /error=auth_link_expired/);
 
+  // Unified New Project requirements: mandatory title, no optional label, no telemetry panel,
+  // no Example Request button, no textarea placeholder.
+  assert.match(formSrc, /id="project-title"[\s\S]*?required/);
+  assert.doesNotMatch(formSrc, /\(optional\)/i);
+  assert.doesNotMatch(formSrc, /Classification Telemetry/i);
+  assert.doesNotMatch(formSrc, /Example request/i);
+  assert.doesNotMatch(formSrc, /id="client-request"[\s\S]{0,400}placeholder=/);
+  assert.match(formSrc, /01 — PROJECT INFORMATION/);
+  assert.match(formSrc, /02 — AI REQUIREMENT ANALYSIS/);
+  assert.match(formSrc, /03 — STRUCTURED PROJECT BRIEF/);
+  assert.match(formSrc, /04 — REVIEW AND EDIT/);
+  assert.match(formSrc, /05 — SAVE AND PUBLISH/);
+
   assert.match(loginSrc, /session_expired:\s*"Your session has expired/);
   assert.match(loginSrc, /auth_link_expired:\s*"That confirmation or reset link/);
 });
@@ -480,20 +493,23 @@ test("strict client-freelancer role separation guards brief routes and hides AI 
   const freeProjectsSrc = readFileSync(new URL("../app/freelancer/projects/page.js", import.meta.url), "utf8");
 
   // WorkspaceShell renders BriefReady AI sidebar group ONLY when accountRole === "client"
-  // and does NOT render a top-right "New Brief" button for clients.
+  // with a single New Project entry point and NO top-right "New Brief" button.
   assert.match(shellSrc, /accountRole === "client" && \(\s*<>\s*<span className="sidebar-nav__label">BriefReady AI<\/span>/);
   assert.doesNotMatch(shellSrc, /New Brief/);
-  assert.match(shellSrc, /href:\s*"\/brief-studio"/);
-  assert.match(shellSrc, /label:\s*"Brief Studio"/);
+  assert.match(shellSrc, /href:\s*"\/create"/);
+  assert.match(shellSrc, /label:\s*"New Project"/);
+  assert.doesNotMatch(shellSrc, /label:\s*"Brief Studio"|label:\s*"New Request"/);
   assert.match(shellSrc, /href:\s*"\/freelancer\/projects"/);
 
   // Client-only AI & project pages enforce RoleGuard requiredRole="client"
-  for (const src of [createSrc, briefStudioSrc, clientProjectsSrc]) {
+  for (const src of [createSrc, clientProjectsSrc]) {
     assert.match(src, /<RoleGuard requiredRole="client">/);
   }
-  // Legacy /analysis and /brief routes redirect to canonical /brief-studio
-  assert.match(analysisSrc, /redirect\("\/brief-studio"\)/);
-  assert.match(briefSrc, /redirect\("\/brief-studio"\)/);
+  // Legacy /brief-studio, /analysis, and /brief routes redirect to canonical /create (New Project)
+  assert.match(briefStudioSrc, /redirect\("\/create"\)/);
+  assert.match(analysisSrc, /redirect\("\/create"\)/);
+  assert.match(briefSrc, /redirect\("\/create"\)/);
+  assert.equal(isProtectedWorkspacePath("/create"), true);
   assert.equal(isProtectedWorkspacePath("/brief-studio"), true);
   assert.equal(isProtectedWorkspacePath("/analysis"), true);
   assert.equal(isProtectedWorkspacePath("/brief"), true);
