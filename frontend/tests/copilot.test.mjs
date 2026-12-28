@@ -126,7 +126,9 @@ test("STRICT PLACEMENT: BriefReadyCoPilot exists ONLY on the public homepage her
   assert.match(copilotSrc, /BRIEFREADY AI/);
   assert.match(copilotSrc, /INTELLIGENT PROJECT CO-PILOT/);
   assert.match(copilotSrc, /START WITH AI/i);
-  assert.match(copilotSrc, /Your idea\. Our intelligence\. A clear path forward\./);
+  assert.match(copilotSrc, /From your unclear requests into clear briefs\./);
+  assert.match(copilotSrc, /Your Unclear Request\. Our intelligence\. A clear path forward\./);
+  assert.match(copilotSrc, /Paste the email, chat message, or project notes you received from your client\.\.\./);
   assert.match(copilotSrc, /Analyse My Idea/);
   assert.match(copilotSrc, /START PROJECT EXECUTION/);
 });

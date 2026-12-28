@@ -687,7 +687,7 @@ export default function BriefReadyCoPilot() {
                     <h3 className="cp-panel-title cp-panel-title--hero">
                       {editingOriginal
                         ? "Edit & Re-Analyse Your Idea"
-                        : "From your idea to a complete project."}
+                        : "From your unclear requests into clear briefs."}
                     </h3>
                     <p className="cp-muted">
                       Give us your idea, even if it is incomplete. Our AI understands your vision,
@@ -695,7 +695,7 @@ export default function BriefReadyCoPilot() {
                       into an actionable project.
                     </p>
                     <p className="cp-tagline-inline">
-                      Your idea. Our intelligence. A clear path forward.
+                      Your Unclear Request. Our intelligence. A clear path forward.
                     </p>
                   </div>
 
@@ -703,7 +703,7 @@ export default function BriefReadyCoPilot() {
                     className="cp-textarea"
                     rows={8}
                     maxLength={MAX_COPILOT_INPUT_CHARS}
-                    placeholder="Example: I have an idea to build an application that helps students find part-time jobs near campus, with employer posting, quick applications, and verified listings…"
+                    placeholder="Paste the email, chat message, or project notes you received from your client..."
                     value={draftInput}
                     onChange={(e) => {
                       setDraftInput(e.target.value);
