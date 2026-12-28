@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Lock,
   PlusCircle,
   RefreshCw,
   Rocket,
@@ -18,8 +19,6 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import RequirementSection from "@/components/analysis/RequirementSection";
-import ClarificationQuestions from "@/components/analysis/ClarificationQuestions";
 import DeliverablesChecklist from "@/components/brief/DeliverablesChecklist";
 import CopyButton from "@/components/common/CopyButton";
 import StatusBadge from "@/components/common/StatusBadge";
@@ -32,12 +31,14 @@ import {
   approveClientProjectBrief,
   createClientProject,
   listClientProjects,
+  requestBriefSuggestion,
   updateClientProject,
 } from "@/lib/api";
 import {
   buildBriefSnapshot,
   computeBriefCompleteness,
   formatBriefAsMarkdown,
+  normalizeEditableValue,
   slugifyFilename,
   TBC,
 } from "@/lib/briefFormatter";
@@ -48,36 +49,64 @@ const MIN_REQUEST_CHARS = 10;
 const MAX_REQUEST_CHARS = 20000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function SectionHeading({ number, title, subtitle }) {
+const STATUS_VARIANT = {
+  "CLIENT APPROVED": "confirmed",
+  "CLIENT PROVIDED": "connected",
+  "AI SUGGESTED": "accent",
+  "FREELANCER PROPOSED": "connecting",
+  "MUTUALLY AGREED": "confirmed",
+  UNRESOLVED: "unclear",
+};
+
+function SectionHeading({ number, title, subtitle, badge = null }) {
   return (
     <div className="bs-section-head">
       <div>
         <span className="bs-section-eyebrow">{number}</span>
-        <h2 className="bs-section-title">{title}</h2>
+        <div className="req-section__title-row">
+          <h2 className="bs-section-title">{title}</h2>
+          {badge}
+        </div>
         {subtitle && <p className="card-subtitle">{subtitle}</p>}
       </div>
     </div>
   );
 }
 
-function EditableListSection({
+function OptionalListField({
   id,
-  title,
+  fieldKey,
+  label,
   subtitle,
   placeholder,
-  emptyText,
   items = [],
+  optional = false,
   onAdd,
   onRemove,
-  accentTone = "neutral",
+  onSuggest,
+  suggestBusy = false,
 }) {
   const [draft, setDraft] = useState("");
+  const [aiSuggestion, setAiSuggestion] = useState(null);
 
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!draft.trim()) return;
-    onAdd(draft.trim());
+    onAdd(draft.trim(), "user");
     setDraft("");
+  };
+
+  const handleGetSuggestion = async () => {
+    if (!onSuggest || suggestBusy) return;
+    const res = await onSuggest({
+      category: "technical",
+      fieldKey,
+      itemLabel: label,
+      currentContext: items.map((i) => i.text).join("; "),
+    });
+    if (res) {
+      setAiSuggestion(res);
+    }
   };
 
   return (
@@ -86,17 +115,78 @@ function EditableListSection({
         <div>
           <div className="req-section__title-row">
             <h3 id={id} className="card-title">
-              {title}
+              {label}
             </h3>
-            <StatusBadge
-              label={items.length === 0 ? TBC : `${items.length}`}
-              variant={items.length === 0 ? "neutral" : accentTone}
-              className="status-badge--compact"
-            />
+            {optional ? (
+              <StatusBadge
+                label="OPTIONAL — CAN BE PROPOSED BY FREELANCER"
+                variant="neutral"
+                className="status-badge--compact"
+              />
+            ) : (
+              <StatusBadge
+                label={items.length === 0 ? "UNRESOLVED" : `${items.length} added`}
+                variant={items.length === 0 ? "unclear" : "confirmed"}
+                className="status-badge--compact"
+              />
+            )}
           </div>
-          <p className="card-subtitle">{subtitle}</p>
+          {subtitle && <p className="card-subtitle">{subtitle}</p>}
         </div>
+        {optional && onSuggest && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={handleGetSuggestion}
+            disabled={suggestBusy}
+          >
+            <Sparkles size={14} />
+            <span>{suggestBusy ? "Thinking…" : "GET AI SUGGESTION"}</span>
+          </button>
+        )}
       </div>
+
+      {aiSuggestion && (
+        <div className="notice-box notice-box--info" style={{ marginBottom: "0.75rem", flexDirection: "column", alignItems: "flex-start", gap: "0.45rem" }}>
+          <div className="req-section__title-row">
+            <StatusBadge label="AI SUGGESTED" variant="accent" className="status-badge--compact" />
+            <span className="card-subtitle">Advisory only — edit or ignore freely.</span>
+          </div>
+          <p style={{ margin: 0 }}>{aiSuggestion.suggestion}</p>
+          {aiSuggestion.rationale && (
+            <p className="card-subtitle" style={{ margin: 0 }}>{aiSuggestion.rationale}</p>
+          )}
+          <div className="platform-inline-actions">
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={() => {
+                onAdd(aiSuggestion.suggestion, "ai");
+                setAiSuggestion(null);
+              }}
+            >
+              Use Suggestion
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => {
+                setDraft(aiSuggestion.suggestion);
+                setAiSuggestion(null);
+              }}
+            >
+              Edit Suggestion
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => setAiSuggestion(null)}
+            >
+              Ignore
+            </button>
+          </div>
+        </div>
+      )}
 
       <form className="inline-add-form" onSubmit={handleSubmit}>
         <input
@@ -105,7 +195,7 @@ function EditableListSection({
           placeholder={placeholder}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          aria-label={`Add item to ${title}`}
+          aria-label={`Add item to ${label}`}
         />
         <button type="submit" className="btn btn--secondary btn--sm">
           <PlusCircle size={15} />
@@ -113,21 +203,20 @@ function EditableListSection({
         </button>
       </form>
 
-      {items.length === 0 ? (
-        <p className="tbc-line">{emptyText}</p>
-      ) : (
-        <ul className="brief-item-list">
+      {items.length > 0 && (
+        <ul className="brief-item-list" style={{ marginTop: "0.65rem" }}>
           {items.map((item) => {
-            const originClass =
-              item.origin === "ai" ? "origin-tag--ai" : "origin-tag--user";
-            const originLabel =
-              item.origin === "ai" ? "AI-suggested" : "User-created";
-
+            const labelText = item.origin === "ai" ? "AI SUGGESTED" : "CLIENT PROVIDED";
+            const badgeVar = item.origin === "ai" ? "accent" : "connected";
             return (
               <li key={item.id} className="brief-item-row">
                 <div className="brief-item-row__text">
                   <span>{item.text}</span>
-                  <span className={`origin-tag ${originClass}`}>{originLabel}</span>
+                  <StatusBadge
+                    label={labelText}
+                    variant={badgeVar}
+                    className="status-badge--compact"
+                  />
                 </div>
                 <button
                   type="button"
@@ -155,8 +244,10 @@ export default function ProjectInputForm() {
     rawRequest,
     hydrated,
     analysisResult,
-    aiQuestions,
-    customQuestions,
+    unlockedStep,
+    reviewConfirmed,
+    briefReviewed,
+    reviewItems,
     briefDraft,
     submitProjectRequest,
     applyLiveAnalysis,
@@ -164,6 +255,9 @@ export default function ProjectInputForm() {
     updateProjectTitle,
     updateRawRequest,
     setLinkedProjectId,
+    updateReviewItem,
+    confirmReviewAndUnlockBrief,
+    unlockSavePublishStep,
     updateBriefField,
     addBriefListItem,
     removeBriefListItem,
@@ -171,9 +265,6 @@ export default function ProjectInputForm() {
     toggleDeliverable,
     editDeliverable,
     removeDeliverable,
-    addCustomQuestion,
-    editQuestion,
-    removeQuestion,
     resetBriefDraft,
   } = useWorkspace();
 
@@ -183,13 +274,14 @@ export default function ProjectInputForm() {
   const [actionError, setActionError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [progressStage, setProgressStage] = useState(0);
+  const [suggestBusyKey, setSuggestBusyKey] = useState(null);
+  const [techApproachSuggestion, setTechApproachSuggestion] = useState(null);
 
   const [projects, setProjects] = useState([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [approving, setApproving] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [decisionDraft, setDecisionDraft] = useState("");
   const [toast, setToast] = useState(null);
 
   const submittingRef = useRef(false);
@@ -209,8 +301,8 @@ export default function ProjectInputForm() {
       setProgressStage(0);
       return undefined;
     }
-    const t1 = window.setTimeout(() => setProgressStage(1), 1800);
-    const t2 = window.setTimeout(() => setProgressStage(2), 4200);
+    const t1 = window.setTimeout(() => setProgressStage(1), 1600);
+    const t2 = window.setTimeout(() => setProgressStage(2), 4000);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -219,13 +311,10 @@ export default function ProjectInputForm() {
 
   useEffect(() => {
     return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      if (abortControllerRef.current) abortControllerRef.current.abort();
     };
   }, []);
 
-  // Load client projects ONCE so Save Project Draft / Approve / Publish reuse real Supabase rows.
   useEffect(() => {
     if (projectsFetchedRef.current) return;
     projectsFetchedRef.current = true;
@@ -253,15 +342,12 @@ export default function ProjectInputForm() {
     [projects, linkedProjectId]
   );
 
-  const isLiveAi = Boolean(analysisResult);
-  const confirmedItems = analysisResult?.confirmed_requirements ?? [];
-  const unclearItems = analysisResult?.unclear_requirements ?? [];
-  const missingItems = analysisResult?.missing_requirements ?? [];
-  const meta = analysisResult?.metadata;
+  const confirmedReview = reviewItems?.confirmed ?? [];
+  const unclearReview = reviewItems?.unclear ?? [];
+  const missingReview = reviewItems?.missing ?? [];
 
   const trimmedTitle = (projectTitle || "").trim();
   const charCount = (rawRequest || "").length;
-  const trimmedRequestLength = (rawRequest || "").trim().length;
   const isNearLimit = charCount > MAX_REQUEST_CHARS * 0.9;
   const isOverLimit = charCount > MAX_REQUEST_CHARS;
 
@@ -270,53 +356,50 @@ export default function ProjectInputForm() {
       (rawRequest || "").trim() !== analysisResult.original_request.trim()
   );
 
-  const manualPendingDecisions = useMemo(() => {
-    const items = briefDraft.pendingClarifications || [];
-    if (!isLiveAi) return items;
-    return items.filter(
-      (item) =>
-        item.origin !== "ai" ||
-        (!String(item.text || "").startsWith("[Missing]") &&
-          !String(item.text || "").startsWith("[Unclear]"))
-    );
-  }, [briefDraft.pendingClarifications, isLiveAi]);
+  const acceptedAiSuggestionsCount = useMemo(
+    () =>
+      [...unclearReview, ...missingReview].filter(
+        (i) => i.acceptedAiSuggestion && (i.editableValue || "").trim().length > 0
+      ).length,
+    [unclearReview, missingReview]
+  );
+
+  const unresolvedDecisionsCount = useMemo(
+    () =>
+      [...unclearReview, ...missingReview].filter(
+        (i) => !i.ignored && i.status === "UNRESOLVED"
+      ).length,
+    [unclearReview, missingReview]
+  );
+
+  const optionalTechnicalSummary = useMemo(() => {
+    const entries = [
+      ["Functional Requirements", (briefDraft.functionalRequirements || []).length > 0],
+      ["Dependencies", (briefDraft.dependencies || []).length > 0],
+      ["Technical Requirements", (briefDraft.technicalRequirements || []).length > 0],
+      ["Technical Constraints", (briefDraft.technicalConstraints || []).length > 0],
+      ["Implementation Approach", Boolean((briefDraft.implementationApproach || "").trim())],
+      ["Milestones", (briefDraft.milestones || []).length > 0],
+      ["Acceptance Criteria", (briefDraft.acceptanceCriteria || []).length > 0],
+      ["Testing Requirements", (briefDraft.testingRequirements || []).length > 0],
+      ["Integration Requirements", (briefDraft.integrationRequirements || []).length > 0],
+      ["Special Requirements", (briefDraft.specialRequirements || []).length > 0],
+    ];
+    return {
+      filled: entries.filter(([, done]) => done).length,
+      total: entries.length,
+    };
+  }, [briefDraft]);
 
   const completeness = useMemo(
     () =>
       computeBriefCompleteness({
         projectTitle,
         briefDraft,
-        confirmedCount: confirmedItems.length,
+        confirmedCount: confirmedReview.length,
       }),
-    [projectTitle, briefDraft, confirmedItems.length]
+    [projectTitle, briefDraft, confirmedReview.length]
   );
-
-  const validationWarnings = useMemo(() => {
-    const warnings = [];
-    if (isRequestModifiedSinceAnalysis) {
-      warnings.push(
-        "The request text was modified after the last AI analysis. Click Regenerate Analysis to re-verify verbatim excerpts."
-      );
-    }
-    if (isLiveAi && Array.isArray(meta?.warnings)) {
-      warnings.push(...meta.warnings.filter(Boolean));
-    }
-    if ((briefDraft.deliverables || []).length === 0) {
-      warnings.push("No deliverables added yet — unresolved deliverables stay marked To Be Confirmed.");
-    }
-    if (completeness.unresolvedFields.length > 0) {
-      warnings.push(
-        `${completeness.unresolvedFields.length} brief field(s) remain marked "${TBC}". Unknown information is never assumed.`
-      );
-    }
-    return warnings;
-  }, [
-    isRequestModifiedSinceAnalysis,
-    isLiveAi,
-    meta,
-    briefDraft.deliverables,
-    completeness.unresolvedFields.length,
-  ]);
 
   const markdownBrief = useMemo(
     () =>
@@ -330,6 +413,13 @@ export default function ProjectInputForm() {
       }),
     [trimmedTitle, projectTitle, rawRequest, briefDraft, analysisResult]
   );
+
+  const scrollToSection = (id) => {
+    const el = document.getElementById(id);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   const validateProjectInputs = () => {
     let valid = true;
@@ -369,7 +459,7 @@ export default function ProjectInputForm() {
     return valid;
   };
 
-  const handleAnalyzeSubmit = async (event) => {
+  const handleContinueToReview = async (event) => {
     event.preventDefault();
     if (submittingRef.current) return;
     setAnalysisError("");
@@ -381,7 +471,6 @@ export default function ProjectInputForm() {
 
     setSubmitting(true);
     submittingRef.current = true;
-
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -422,7 +511,7 @@ export default function ProjectInputForm() {
       if (!response.ok || !response.analysis) {
         setAnalysisError(
           response.error ||
-            "AI analysis failed safely. Please try again. No fabricated results were substituted."
+            "Unable to process your project request right now. No fabricated results were substituted."
         );
         return;
       }
@@ -433,25 +522,80 @@ export default function ProjectInputForm() {
       });
       showToast({
         ok: true,
-        message: "AI requirement analysis complete — structured brief populated below.",
+        message: "Ready for your review in Section 02.",
       });
-      const el = document.getElementById("section-02-analysis");
-      if (el && typeof el.scrollIntoView === "function") {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      window.setTimeout(() => scrollToSection("section-02-review"), 120);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const handleClear = () => {
-    setTitleError("");
-    setRequestError("");
-    setAnalysisError("");
-    setActionError("");
-    clearProjectRequest();
-    resetBriefDraft();
+  const handleRequestSuggestion = async ({ category, fieldKey, itemLabel, currentContext }) => {
+    const busyId = `${category}:${fieldKey}`;
+    setSuggestBusyKey(busyId);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        router.replace("/login?next=%2Fcreate&error=session_expired");
+        return null;
+      }
+      const res = await requestBriefSuggestion(
+        {
+          project_title: trimmedTitle || "Untitled Project",
+          original_request: (rawRequest || "").trim(),
+          category,
+          field_key: fieldKey,
+          item_label: itemLabel,
+          current_context: currentContext || "",
+        },
+        token
+      );
+      if (res.status === 401) {
+        router.replace("/login?next=%2Fcreate&error=session_expired");
+        return null;
+      }
+      if (!res.ok || !res.data?.suggestion) {
+        showToast({ ok: false, message: res.error || "Unable to fetch AI suggestion right now." });
+        return null;
+      }
+      return res.data;
+    } finally {
+      setSuggestBusyKey(null);
+    }
+  };
+
+  const handleReviewItemSuggest = async (bucket, item) => {
+    const suggestion = await handleRequestSuggestion({
+      category: bucket,
+      fieldKey: `${bucket}_${item.id}`,
+      itemLabel: item.requirement,
+      currentContext: item.issue || item.reason || item.originalWording || "",
+    });
+    if (suggestion) {
+      updateReviewItem(bucket, item.id, {
+        aiSuggestion: suggestion,
+        status: item.status === "CLIENT APPROVED" ? item.status : "AI SUGGESTED",
+      });
+    }
+  };
+
+  const handleConfirmReview = () => {
+    confirmReviewAndUnlockBrief();
+    showToast({
+      ok: true,
+      message: "Review confirmed — Structured Project Brief unlocked in Section 03.",
+    });
+    window.setTimeout(() => scrollToSection("section-03-brief"), 120);
+  };
+
+  const handleUnlockSavePublish = () => {
+    unlockSavePublishStep();
+    showToast({
+      ok: true,
+      message: "Ready to save, approve, or publish in Section 05.",
+    });
+    window.setTimeout(() => scrollToSection("section-05-save"), 120);
   };
 
   const handleDownloadMarkdown = () => {
@@ -474,11 +618,9 @@ export default function ProjectInputForm() {
   const buildProjectPayload = () => {
     const cleanTitle = (projectTitle || "").trim();
     const cleanDescription = (rawRequest || briefDraft.overview || "").trim();
-    const rawDeadline = (briefDraft.deadline || "").trim();
+    const rawDeadline = normalizeEditableValue(briefDraft.deadline).trim();
     const isoDeadline = ISO_DATE_RE.test(rawDeadline) ? rawDeadline : null;
-    const rawBudget = (briefDraft.budget || "").trim();
-    const budgetNote =
-      rawBudget && rawBudget.toLowerCase() !== TBC.toLowerCase() ? rawBudget.slice(0, 120) : "";
+    const rawBudget = normalizeEditableValue(briefDraft.budget).trim();
 
     return {
       title: cleanTitle.slice(0, MAX_TITLE_CHARS),
@@ -489,12 +631,13 @@ export default function ProjectInputForm() {
         status: d.completed ? "completed" : "pending",
       })),
       deadline: isoDeadline,
-      budget_note: budgetNote,
+      budget_note: rawBudget.slice(0, 120),
       brief_snapshot: buildBriefSnapshot({
         projectTitle: cleanTitle,
         rawRequest: cleanDescription,
         analysisResult,
         briefDraft,
+        reviewItems,
       }),
     };
   };
@@ -504,6 +647,7 @@ export default function ProjectInputForm() {
     setActionError("");
     if (!validateProjectInputs()) {
       setActionError("Complete the mandatory Project Title and Client Project Request in Section 01 before saving.");
+      scrollToSection("section-01-project");
       return;
     }
     const payload = buildProjectPayload();
@@ -549,6 +693,10 @@ export default function ProjectInputForm() {
 
   const handleApproveOrPublish = async (publishOpen) => {
     if (!linkedProject || approving || publishing) return;
+    if (!validateProjectInputs()) {
+      setActionError("Complete mandatory Project Title and Request before approving or publishing.");
+      return;
+    }
     if (
       publishOpen &&
       !window.confirm(
@@ -571,6 +719,7 @@ export default function ProjectInputForm() {
         rawRequest,
         analysisResult,
         briefDraft,
+        reviewItems,
       });
       const res = await approveClientProjectBrief(
         linkedProject.id,
@@ -590,20 +739,12 @@ export default function ProjectInputForm() {
       const updated = res.data?.project;
       if (updated) {
         setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      } else {
-        setProjects((prev) =>
-          prev.map((p) =>
-            p.id === linkedProject.id
-              ? { ...p, brief_approved: true, status: publishOpen ? "OPEN" : p.status }
-              : p
-          )
-        );
       }
       showToast({
         ok: true,
         message: publishOpen
           ? "Project brief approved and project published to eligible freelancers."
-          : "Project brief approved. Project stays private until published.",
+          : "Project brief approved. Project remains private until published.",
       });
     } finally {
       setApproving(false);
@@ -611,37 +752,167 @@ export default function ProjectInputForm() {
     }
   };
 
-  const handleResetBrief = () => {
-    if (
-      !window.confirm(
-        "Reset this brief draft back to empty To Be Confirmed defaults? Your saved Supabase projects remain untouched."
-      )
-    ) {
+  const handleClearAll = () => {
+    if (!window.confirm("Start over and clear this unsaved draft? Saved Supabase projects remain untouched.")) {
       return;
     }
-    resetBriefDraft();
+    setTitleError("");
+    setRequestError("");
+    setAnalysisError("");
     setActionError("");
-    showToast({ ok: true, message: "Brief draft reset to To Be Confirmed defaults." });
+    clearProjectRequest();
+    resetBriefDraft();
   };
 
-  const handleAddDecision = (event) => {
-    event.preventDefault();
-    if (!decisionDraft.trim()) return;
-    addBriefListItem("pendingClarifications", decisionDraft.trim());
-    setDecisionDraft("");
+  const steps = [
+    { step: 1, label: "01 Project Information", target: "section-01-project", unlocked: true, done: unlockedStep >= 2 },
+    { step: 2, label: "02 Review & Edit", target: "section-02-review", unlocked: unlockedStep >= 2, done: reviewConfirmed },
+    { step: 3, label: "03 Structured Brief", target: "section-03-brief", unlocked: unlockedStep >= 3, done: briefReviewed },
+    { step: 5, label: "05 Save, Approve & Publish", target: "section-05-save", unlocked: unlockedStep >= 5, done: Boolean(linkedProject?.brief_approved) },
+  ];
+
+  const renderClarificationCard = (bucket, item) => {
+    const busyKey = `${bucket}:${bucket}_${item.id}`;
+    const isBusy = suggestBusyKey === busyKey;
+    const isIgnored = Boolean(item.ignored);
+    return (
+      <article key={item.id} className="project-row-card analysis-stack">
+        <div className="card-header" style={{ paddingBottom: "0.65rem", marginBottom: 0 }}>
+          <div>
+            <div className="req-section__title-row">
+              <strong>{item.requirement}</strong>
+              <StatusBadge
+                label={isIgnored ? "IGNORED" : item.status}
+                variant={isIgnored ? "neutral" : STATUS_VARIANT[item.status] || "unclear"}
+                className="status-badge--compact"
+              />
+            </div>
+            {item.originalWording && (
+              <p className="card-subtitle">Original wording: &ldquo;{item.originalWording}&rdquo;</p>
+            )}
+            {item.issue && <p className="card-subtitle">What is unclear: {item.issue}</p>}
+            {item.reason && <p className="card-subtitle">Why it may matter: {item.reason}</p>}
+          </div>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={() => handleReviewItemSuggest(bucket, item)}
+            disabled={isBusy}
+          >
+            <Sparkles size={14} />
+            <span>{isBusy ? "Thinking…" : "GET AI SUGGESTION"}</span>
+          </button>
+        </div>
+
+        {item.aiSuggestion && (
+          <div className="notice-box notice-box--info" style={{ flexDirection: "column", alignItems: "flex-start", gap: "0.4rem" }}>
+            <StatusBadge label="AI SUGGESTED" variant="accent" className="status-badge--compact" />
+            {item.aiSuggestion.suggested_question && (
+              <p style={{ margin: 0 }}>
+                <strong>Suggested question:</strong> &ldquo;{item.aiSuggestion.suggested_question}&rdquo;
+              </p>
+            )}
+            <p style={{ margin: 0 }}>{item.aiSuggestion.suggestion}</p>
+            {item.aiSuggestion.rationale && (
+              <p className="card-subtitle" style={{ margin: 0 }}>{item.aiSuggestion.rationale}</p>
+            )}
+            <div className="platform-inline-actions">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() =>
+                  updateReviewItem(bucket, item.id, {
+                    editableValue: item.aiSuggestion.suggestion,
+                    acceptedAiSuggestion: true,
+                    ignored: false,
+                    status: "CLIENT APPROVED",
+                  })
+                }
+              >
+                Use Suggestion
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() =>
+                  updateReviewItem(bucket, item.id, {
+                    editableValue: item.aiSuggestion.suggestion,
+                    acceptedAiSuggestion: true,
+                    ignored: false,
+                    status: "AI SUGGESTED",
+                  })
+                }
+              >
+                Edit Suggestion
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() =>
+                  updateReviewItem(bucket, item.id, {
+                    aiSuggestion: null,
+                    ignored: true,
+                    status: "UNRESOLVED",
+                  })
+                }
+              >
+                Ignore Suggestion
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="form-group">
+          <label htmlFor={`rev-input-${item.id}`} className="form-label">
+            Your Answer / Clarification (optional)
+          </label>
+          <input
+            id={`rev-input-${item.id}`}
+            type="text"
+            className="text-input"
+            placeholder="Add your answer or leave empty as unresolved"
+            value={item.editableValue || ""}
+            onChange={(e) => {
+              const val = e.target.value;
+              updateReviewItem(bucket, item.id, {
+                editableValue: val,
+                ignored: false,
+                status: val.trim() ? "CLIENT APPROVED" : "UNRESOLVED",
+              });
+            }}
+          />
+        </div>
+      </article>
+    );
   };
 
   return (
     <div className="brief-stack bs-studio">
+      {/* Sequential Progress Stepper */}
+      <nav className="bs-stepper" aria-label="Project creation progress">
+        {steps.map((s) => (
+          <button
+            key={s.step}
+            type="button"
+            className={`bs-step-pill ${s.done ? "is-done" : s.unlocked ? "is-unlocked" : "is-locked"}`}
+            disabled={!s.unlocked}
+            onClick={() => scrollToSection(s.target)}
+          >
+            {s.done ? <CheckCircle2 size={14} /> : s.unlocked ? <Sparkles size={14} /> : <Lock size={13} />}
+            <span>{s.label}</span>
+          </button>
+        ))}
+      </nav>
+
       {/* 01 — PROJECT INFORMATION */}
       <section id="section-01-project" className="bs-section" aria-label="Project Information">
         <SectionHeading
           number="01 — PROJECT INFORMATION"
-          title="Define Your Project"
-          subtitle="Enter a required project title and the client's project request to run verified AI analysis and build a structured brief."
+          title="Tell Us About Your Project"
+          subtitle="Describe what you want to build in plain language. No technical knowledge required."
         />
 
-        <form className="card input-card" onSubmit={handleAnalyzeSubmit} noValidate>
+        <form className="card input-card" onSubmit={handleContinueToReview} noValidate>
           <div className="form-group">
             <label htmlFor="project-title" className="form-label">
               Project Title <span className="form-required">*</span>
@@ -733,15 +1004,15 @@ export default function ProjectInputForm() {
                 <div className="wsc-ai-progress__steps">
                   <strong style={{ fontFamily: "var(--ws-display)", color: "#6ef5eb" }}>
                     {progressStage === 0
-                      ? "Stage 1/3 · Verifying session & submitting to FastAPI…"
+                      ? "Preparing your project details…"
                       : progressStage === 1
-                        ? "Stage 2/3 · Classifying Confirmed, Unclear & Missing requirements…"
-                        : "Stage 3/3 · Validating verbatim source excerpts against your input…"}
+                        ? "Organising confirmed, unclear, and missing details…"
+                        : "Verifying every quote against your original wording…"}
                   </strong>
                   <div className="wsc-ai-progress__bar" aria-hidden="true">
                     <div
                       className="wsc-ai-progress__fill"
-                      style={{ width: progressStage === 0 ? "32%" : progressStage === 1 ? "68%" : "92%" }}
+                      style={{ width: progressStage === 0 ? "30%" : progressStage === 1 ? "68%" : "92%" }}
                     />
                   </div>
                 </div>
@@ -754,7 +1025,7 @@ export default function ProjectInputForm() {
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
-                onClick={handleClear}
+                onClick={handleClearAll}
                 disabled={submitting || (!projectTitle && !rawRequest && !analysisResult)}
               >
                 <Trash2 size={15} />
@@ -766,558 +1037,673 @@ export default function ProjectInputForm() {
               {submitting ? (
                 <>
                   <span className="btn-spinner" aria-hidden="true" />
-                  <span>Analysing with AI…</span>
+                  <span>Processing…</span>
                 </>
               ) : (
                 <>
-                  <Sparkles size={16} />
-                  <span>{isLiveAi ? "Regenerate Analysis" : "Analyse Request"}</span>
+                  <span>{unlockedStep >= 2 && isRequestModifiedSinceAnalysis ? "UPDATE & CONTINUE TO REVIEW" : "CONTINUE TO REVIEW"}</span>
                   <ArrowRight size={16} />
                 </>
               )}
             </button>
           </div>
-
-          {isRequestModifiedSinceAnalysis && (
-            <details className="bs-source-details">
-              <summary>View verbatim request from last AI analysis (modified since run)</summary>
-              <blockquote className="original-request-quote">
-                {analysisResult.original_request}
-              </blockquote>
-            </details>
-          )}
         </form>
       </section>
 
-      <hr className="bs-divider" />
-
-      {/* 02 — AI REQUIREMENT ANALYSIS */}
-      <section id="section-02-analysis" className="bs-section" aria-label="AI Requirement Analysis">
-        <SectionHeading
-          number="02 — AI REQUIREMENT ANALYSIS"
-          title="Verified Requirement Breakdown"
-          subtitle="Evidence-backed classification of explicit client statements, ambiguous terms, and missing scope details."
-        />
-
-        {isLiveAi && meta && (
-          <div className="badge-row">
-            <StatusBadge
-              label={`Live AI · ${meta.provider} / ${meta.model}`}
-              variant="confirmed"
-              className="status-badge--compact"
+      {/* 02 — REVIEW AND EDIT */}
+      {unlockedStep >= 2 && (
+        <>
+          <hr className="bs-divider" />
+          <section id="section-02-review" className="bs-section" aria-label="Review and Edit">
+            <SectionHeading
+              number="02 — REVIEW AND EDIT"
+              title="Review Extracted Details"
+              subtitle="Check what was clearly stated, edit anything needed, and optionally request AI suggestions for unclear or missing details."
+              badge={
+                reviewConfirmed ? (
+                  <StatusBadge label="CLIENT APPROVED" variant="confirmed" className="status-badge--compact" />
+                ) : null
+              }
             />
-            {meta.excerpt_validation_passed && (
-              <StatusBadge
-                label="Excerpts Verified Verbatim"
-                variant="confirmed"
-                className="status-badge--compact"
-              />
+
+            {isRequestModifiedSinceAnalysis && (
+              <div className="notice-box notice-box--info" role="status">
+                <AlertTriangle size={16} />
+                <p>
+                  You edited Section 01 after the last review. Downstream approvals were reset —
+                  click <strong>UPDATE &amp; CONTINUE TO REVIEW</strong> in Section 01 to refresh, or continue editing below.
+                </p>
+              </div>
             )}
-          </div>
-        )}
 
-        {isLiveAi && analysisResult?.project_summary && (
-          <div className="card analysis-summary-box" style={{ margin: 0 }}>
-            <span className="analysis-summary-box__label">AI Summary (strictly from request)</span>
-            <p>{analysisResult.project_summary}</p>
-          </div>
-        )}
+            {/* A. Confirmed Details */}
+            <div className="card analysis-stack">
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">A. Confirmed Details ({confirmedReview.length})</h3>
+                  <p className="card-subtitle">Explicitly provided in your original wording. Edit or approve each item.</p>
+                </div>
+              </div>
+              {confirmedReview.length === 0 ? (
+                <p className="card-subtitle">No explicit confirmed details were extracted yet.</p>
+              ) : (
+                <div className="analysis-stack">
+                  {confirmedReview.map((item) => (
+                    <article key={item.id} className="project-row-card analysis-stack">
+                      <div className="req-section__title-row" style={{ justifyContent: "space-between" }}>
+                        <StatusBadge
+                          label={item.status}
+                          variant={STATUS_VARIANT[item.status] || "connected"}
+                          className="status-badge--compact"
+                        />
+                        <button
+                          type="button"
+                          className={`btn btn--sm ${item.status === "CLIENT APPROVED" ? "btn--secondary" : "btn--ghost"}`}
+                          onClick={() =>
+                            updateReviewItem("confirmed", item.id, {
+                              status: item.status === "CLIENT APPROVED" ? "CLIENT PROVIDED" : "CLIENT APPROVED",
+                            })
+                          }
+                        >
+                          <CheckCircle2 size={14} />
+                          <span>{item.status === "CLIENT APPROVED" ? "Approved" : "Approve"}</span>
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="text-input"
+                        aria-label="Edit confirmed requirement"
+                        value={item.editableValue || ""}
+                        onChange={(e) =>
+                          updateReviewItem("confirmed", item.id, {
+                            editableValue: e.target.value,
+                            status: "CLIENT PROVIDED",
+                          })
+                        }
+                      />
+                      {item.originalWording && (
+                        <p className="card-subtitle">Original wording: &ldquo;{item.originalWording}&rdquo;</p>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
 
-        <div className="analysis-sections-grid">
-          <RequirementSection
-            tone="confirmed"
-            title="Confirmed Requirements"
-            description="Explicitly stated by the client with a verified verbatim source excerpt."
-            items={confirmedItems}
-            emptyTitle={isLiveAi ? "No confirmed requirements detected." : "No confirmed requirements yet."}
-            emptyDescription={
-              isLiveAi
-                ? "The AI did not classify any item as explicitly confirmed."
-                : "Run AI analysis in Section 01 to extract verbatim confirmed requirements."
-            }
-            isSample={false}
-            isLiveAi={isLiveAi}
-          />
+            {/* B. Unclear Details */}
+            <div className="card analysis-stack">
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">B. Unclear Details ({unclearReview.length})</h3>
+                  <p className="card-subtitle">Mentioned items that may need clarification. AI suggestions are optional and never auto-confirmed.</p>
+                </div>
+              </div>
+              {unclearReview.length === 0 ? (
+                <p className="card-subtitle">No unclear details flagged.</p>
+              ) : (
+                <div className="analysis-stack">
+                  {unclearReview.map((item) => renderClarificationCard("unclear", item))}
+                </div>
+              )}
+            </div>
 
-          <RequirementSection
-            tone="unclear"
-            title="Unclear Requirements"
-            description="Mentioned vaguely and requiring clarification before locking scope."
-            items={unclearItems}
-            emptyTitle={isLiveAi ? "No unclear requirements detected." : "No unclear items analysed yet."}
-            emptyDescription={
-              isLiveAi
-                ? "The AI did not flag any ambiguous phrases in this request."
-                : "Ambiguous phrases appear here with an explanation of what needs clarification."
-            }
-            isSample={false}
-            isLiveAi={isLiveAi}
-          />
+            {/* C. Missing Details */}
+            <div className="card analysis-stack">
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">C. Missing Details ({missingReview.length})</h3>
+                  <p className="card-subtitle">Important project decisions not included in your initial message. You can resolve them now or leave them unresolved.</p>
+                </div>
+              </div>
+              {missingReview.length === 0 ? (
+                <p className="card-subtitle">No missing details flagged.</p>
+              ) : (
+                <div className="analysis-stack">
+                  {missingReview.map((item) => renderClarificationCard("missing", item))}
+                </div>
+              )}
+            </div>
 
-          <RequirementSection
-            tone="missing"
-            title="Missing Information"
-            description="Important deadlines, deliverables, or responsibilities omitted completely."
-            items={missingItems}
-            emptyTitle={isLiveAi ? "No missing details flagged." : "No missing details analysed yet."}
-            emptyDescription={
-              isLiveAi
-                ? "No omitted requirements were flagged."
-                : "Omitted scope items are surfaced here — never invented as facts."
-            }
-            isSample={false}
-            isLiveAi={isLiveAi}
-          />
-        </div>
-
-        <ClarificationQuestions
-          aiQuestions={aiQuestions}
-          sampleQuestions={[]}
-          customQuestions={customQuestions}
-          isSampleMode={false}
-          onAddQuestion={addCustomQuestion}
-          onEditQuestion={editQuestion}
-          onRemoveQuestion={removeQuestion}
-          onCopyResult={showToast}
-        />
-      </section>
-
-      <hr className="bs-divider" />
+            <div className="bs-continue-row">
+              <span className="card-subtitle">
+                Unresolved optional items will not block you from continuing.
+              </span>
+              <button type="button" className="btn btn--primary" onClick={handleConfirmReview}>
+                <span>CONFIRM REVIEW &amp; CONTINUE</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </section>
+        </>
+      )}
 
       {/* 03 — STRUCTURED PROJECT BRIEF */}
-      <section id="section-03-brief" className="bs-section" aria-label="Structured Project Brief">
-        <SectionHeading
-          number="03 — STRUCTURED PROJECT BRIEF"
-          title="Structured Brief Specification"
-          subtitle={`Refine every brief field directly. Unresolved information remains labelled "${TBC}".`}
-        />
+      {unlockedStep >= 3 && (
+        <>
+          <hr className="bs-divider" />
+          <section id="section-03-brief" className="bs-section" aria-label="Structured Project Brief">
+            <SectionHeading
+              number="03 — STRUCTURED PROJECT BRIEF"
+              title="Structured Project Brief"
+              subtitle="All 19 brief sections organised cleanly. Leave any optional technical field empty — selected Freelancers can propose it later."
+            />
 
-        <div className="card">
-          <div className="brief-form-grid">
-            <div className="form-group">
-              <label htmlFor="brief-overview" className="form-label">
-                Project Overview
-              </label>
-              <textarea
-                id="brief-overview"
-                className="text-area"
-                rows={4}
-                value={briefDraft.overview}
-                onChange={(e) => updateBriefField("overview", e.target.value)}
-              />
-            </div>
+            <div className="card">
+              <h3 className="card-title" style={{ marginBottom: "0.85rem" }}>Core Project Details</h3>
+              <div className="brief-form-grid">
+                <div className="form-group">
+                  <div className="form-label-row">
+                    <label htmlFor="brief-overview" className="form-label">1. Project Overview</label>
+                    <StatusBadge
+                      label={briefDraft.overview.trim() ? "CLIENT PROVIDED" : "UNRESOLVED"}
+                      variant={briefDraft.overview.trim() ? "connected" : "unclear"}
+                      className="status-badge--compact"
+                    />
+                  </div>
+                  <textarea
+                    id="brief-overview"
+                    className="text-area"
+                    rows={3}
+                    placeholder="Summarize what you want to build"
+                    value={briefDraft.overview}
+                    onChange={(e) => updateBriefField("overview", e.target.value)}
+                  />
+                </div>
 
-            <div className="form-group">
-              <label htmlFor="brief-objective" className="form-label">
-                Objectives
-              </label>
-              <textarea
-                id="brief-objective"
-                className="text-area"
-                rows={4}
-                value={briefDraft.objectives}
-                onChange={(e) => updateBriefField("objectives", e.target.value)}
-              />
-            </div>
+                <div className="form-group">
+                  <div className="form-label-row">
+                    <label htmlFor="brief-objective" className="form-label">2. Project Objectives</label>
+                    <StatusBadge
+                      label={briefDraft.objectives.trim() ? "CLIENT PROVIDED" : "UNRESOLVED"}
+                      variant={briefDraft.objectives.trim() ? "connected" : "unclear"}
+                      className="status-badge--compact"
+                    />
+                  </div>
+                  <textarea
+                    id="brief-objective"
+                    className="text-area"
+                    rows={3}
+                    placeholder="Enter your main goals if known"
+                    value={briefDraft.objectives}
+                    onChange={(e) => updateBriefField("objectives", e.target.value)}
+                  />
+                </div>
 
-            <div className="form-group">
-              <label htmlFor="brief-audience" className="form-label">
-                Target Audience
-              </label>
-              <input
-                id="brief-audience"
-                type="text"
-                className="text-input"
-                value={briefDraft.targetAudience ?? TBC}
-                onChange={(e) => updateBriefField("targetAudience", e.target.value)}
-              />
-            </div>
+                <div className="form-group">
+                  <div className="form-label-row">
+                    <label htmlFor="brief-audience" className="form-label">3. Target Audience</label>
+                    <StatusBadge
+                      label={briefDraft.targetAudience.trim() ? "CLIENT PROVIDED" : "UNRESOLVED"}
+                      variant={briefDraft.targetAudience.trim() ? "connected" : "unclear"}
+                      className="status-badge--compact"
+                    />
+                  </div>
+                  <input
+                    id="brief-audience"
+                    type="text"
+                    className="text-input"
+                    placeholder="Who will use this project?"
+                    value={briefDraft.targetAudience}
+                    onChange={(e) => updateBriefField("targetAudience", e.target.value)}
+                  />
+                </div>
 
-            <div className="form-group">
-              <label htmlFor="brief-deadline" className="form-label">
-                Timeline &amp; Deadline
-              </label>
-              <input
-                id="brief-deadline"
-                type="text"
-                className="text-input"
-                value={briefDraft.deadline ?? TBC}
-                onChange={(e) => updateBriefField("deadline", e.target.value)}
-              />
-            </div>
+                <div className="form-group">
+                  <div className="form-label-row">
+                    <label htmlFor="brief-budget" className="form-label">9. Budget</label>
+                    <StatusBadge
+                      label={briefDraft.budget.trim() ? "CLIENT PROVIDED" : "UNRESOLVED"}
+                      variant={briefDraft.budget.trim() ? "connected" : "unclear"}
+                      className="status-badge--compact"
+                    />
+                  </div>
+                  <input
+                    id="brief-budget"
+                    type="text"
+                    className="text-input"
+                    placeholder="Enter budget if known"
+                    value={briefDraft.budget}
+                    onChange={(e) => updateBriefField("budget", e.target.value)}
+                  />
+                </div>
 
-            <div className="form-group">
-              <label htmlFor="brief-budget" className="form-label">
-                Budget
-              </label>
-              <input
-                id="brief-budget"
-                type="text"
-                className="text-input"
-                value={briefDraft.budget ?? TBC}
-                onChange={(e) => updateBriefField("budget", e.target.value)}
-              />
-            </div>
+                <div className="form-group">
+                  <div className="form-label-row">
+                    <label htmlFor="brief-deadline" className="form-label">10. Timeline and Deadline</label>
+                    <StatusBadge
+                      label={briefDraft.deadline.trim() ? "CLIENT PROVIDED" : "UNRESOLVED"}
+                      variant={briefDraft.deadline.trim() ? "connected" : "unclear"}
+                      className="status-badge--compact"
+                    />
+                  </div>
+                  <input
+                    id="brief-deadline"
+                    type="text"
+                    className="text-input"
+                    placeholder="Enter target date (YYYY-MM-DD) or timeframe if known"
+                    value={briefDraft.deadline}
+                    onChange={(e) => updateBriefField("deadline", e.target.value)}
+                  />
+                </div>
 
-            <div className="form-group">
-              <label htmlFor="brief-constraints" className="form-label">
-                Constraints
-              </label>
-              <input
-                id="brief-constraints"
-                type="text"
-                className="text-input"
-                value={briefDraft.constraints ?? TBC}
-                onChange={(e) => updateBriefField("constraints", e.target.value)}
-              />
-            </div>
-
-            <div className="form-group brief-span-full">
-              <label htmlFor="brief-responsibilities" className="form-label">
-                Responsibilities
-              </label>
-              <textarea
-                id="brief-responsibilities"
-                className="text-area"
-                rows={2}
-                value={briefDraft.responsibilities ?? TBC}
-                onChange={(e) => updateBriefField("responsibilities", e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <EditableListSection
-          id="features-heading"
-          title="Required Pages & Features"
-          subtitle="Screens, flows, and functional capabilities included in the build."
-          placeholder="Add a page or feature..."
-          emptyText={`${TBC} — no required pages or features listed yet.`}
-          items={briefDraft.features}
-          onAdd={(text) => addBriefListItem("features", text)}
-          onRemove={(id) => removeBriefListItem("features", id)}
-          accentTone="accent"
-        />
-
-        <EditableListSection
-          id="scope-heading"
-          title="Functional Requirements & Scope"
-          subtitle="Explicitly agreed functional requirements and scope areas."
-          placeholder="Add a functional requirement..."
-          emptyText={`${TBC} — no functional requirements listed yet.`}
-          items={briefDraft.scope}
-          onAdd={(text) => addBriefListItem("scope", text)}
-          onRemove={(id) => removeBriefListItem("scope", id)}
-          accentTone="accent"
-        />
-
-        <EditableListSection
-          id="technical-reqs-heading"
-          title="Technical Requirements"
-          subtitle="Stack, integrations, security, hosting, or compatibility requirements."
-          placeholder="Add a technical requirement..."
-          emptyText={`${TBC} — no technical requirements confirmed yet.`}
-          items={briefDraft.technicalRequirements}
-          onAdd={(text) => addBriefListItem("technicalRequirements", text)}
-          onRemove={(id) => removeBriefListItem("technicalRequirements", id)}
-          accentTone="confirmed"
-        />
-
-        <EditableListSection
-          id="content-reqs-heading"
-          title="Content Requirements"
-          subtitle="Copy, brand assets, media, or documentation needed before launch."
-          placeholder="Add a content requirement..."
-          emptyText={`${TBC} — content ownership and assets are not confirmed yet.`}
-          items={briefDraft.contentRequirements}
-          onAdd={(text) => addBriefListItem("contentRequirements", text)}
-          onRemove={(id) => removeBriefListItem("contentRequirements", id)}
-          accentTone="neutral"
-        />
-
-        <DeliverablesChecklist
-          items={briefDraft.deliverables}
-          onAdd={addDeliverable}
-          onToggle={toggleDeliverable}
-          onEdit={editDeliverable}
-          onRemove={removeDeliverable}
-        />
-
-        <EditableListSection
-          id="acceptance-heading"
-          title="Acceptance Criteria"
-          subtitle="Measurable conditions confirming the work is ready for handoff."
-          placeholder="Add an acceptance criterion..."
-          emptyText={`${TBC} — acceptance criteria are not defined yet.`}
-          items={briefDraft.acceptanceCriteria}
-          onAdd={(text) => addBriefListItem("acceptanceCriteria", text)}
-          onRemove={(id) => removeBriefListItem("acceptanceCriteria", id)}
-          accentTone="confirmed"
-        />
-
-        <EditableListSection
-          id="dependencies-heading"
-          title="Dependencies"
-          subtitle="External APIs, accounts, approvals, or client inputs required."
-          placeholder="Add a dependency..."
-          emptyText={`${TBC} — no dependencies logged yet.`}
-          items={briefDraft.dependencies}
-          onAdd={(text) => addBriefListItem("dependencies", text)}
-          onRemove={(id) => removeBriefListItem("dependencies", id)}
-          accentTone="unclear"
-        />
-      </section>
-
-      <hr className="bs-divider" />
-
-      {/* 04 — REVIEW AND EDIT */}
-      <section id="section-04-review" className="bs-section" aria-label="Review and Edit">
-        <SectionHeading
-          number="04 — REVIEW AND EDIT"
-          title="Brief Completeness & Validation"
-          subtitle={`Jump to any unresolved field marked "${TBC}" and review validation notes before saving or publishing.`}
-        />
-
-        <div className="bs-validation-grid">
-          <div className="card">
-            <div className="bs-completeness-row">
-              <OrbitalProgressRing
-                percent={completeness.percent}
-                size={84}
-                stroke={7}
-                sublabel="READY"
-              />
-              <div>
-                <h3 className="card-title">
-                  {completeness.doneCount} / {completeness.totalCount} Core Sections Defined
-                </h3>
-                <p className="card-subtitle">
-                  Confirmed: <strong>{confirmedItems.length}</strong> · Unresolved:{" "}
-                  <strong>{completeness.unresolvedFields.length}</strong> · Missing:{" "}
-                  <strong>{missingItems.length}</strong>
-                </p>
+                <div className="form-group">
+                  <label htmlFor="brief-responsibilities" className="form-label">Client / Team Responsibilities</label>
+                  <input
+                    id="brief-responsibilities"
+                    type="text"
+                    className="text-input"
+                    placeholder="Optional notes on who provides assets or reviews"
+                    value={briefDraft.responsibilities}
+                    onChange={(e) => updateBriefField("responsibilities", e.target.value)}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="bs-check-grid" style={{ marginTop: "1rem" }}>
-              {completeness.checks.map((item) => (
-                <a
-                  key={item.key}
-                  href={item.anchor}
-                  className={`bs-status-chip ${item.done ? "is-done" : "is-tbc"}`}
-                >
-                  {item.done ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
-                  <span>{item.label}</span>
-                  <small>{item.done ? "Defined" : TBC}</small>
-                </a>
-              ))}
-            </div>
-          </div>
-
-          <div className="card analysis-stack">
-            <div>
-              <h3 className="card-title">Validation Warnings</h3>
-              {validationWarnings.length === 0 ? (
-                <p className="tbc-line" style={{ marginTop: "0.45rem" }}>
-                  No validation warnings detected.
-                </p>
-              ) : (
-                <ul className="plain-list" style={{ marginTop: "0.45rem" }}>
-                  {validationWarnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div>
-              <h3 className="card-title">Decision Notes ({manualPendingDecisions.length})</h3>
-              <form
-                className="inline-add-form"
-                onSubmit={handleAddDecision}
-                style={{ marginTop: "0.65rem" }}
-              >
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder="Add an unresolved decision note..."
-                  value={decisionDraft}
-                  onChange={(e) => setDecisionDraft(e.target.value)}
-                  aria-label="Add unresolved decision note"
-                />
-                <button type="submit" className="btn btn--secondary btn--sm">
-                  <PlusCircle size={15} />
-                  <span>Add</span>
-                </button>
-              </form>
-              {manualPendingDecisions.length > 0 && (
-                <ul className="brief-item-list" style={{ marginTop: "0.5rem" }}>
-                  {manualPendingDecisions.map((item) => (
-                    <li key={item.id} className="brief-item-row">
-                      <span>{item.text}</span>
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn--danger"
-                        onClick={() => removeBriefListItem("pendingClarifications", item.id)}
-                        aria-label={`Remove ${item.text}`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <hr className="bs-divider" />
-
-      {/* 05 — SAVE AND PUBLISH */}
-      <section id="section-05-save" className="bs-section" aria-label="Save and Publish">
-        <SectionHeading
-          number="05 — SAVE AND PUBLISH"
-          title="Save Draft, Approve & Publish"
-          subtitle="Persist your project securely to Supabase PostgreSQL under your Client account, then approve and publish when ready."
-        />
-
-        <div className="card analysis-stack">
-          <div className="card-header" style={{ paddingBottom: "0.85rem", marginBottom: 0 }}>
-            <div>
-              <h3 className="card-title">Target Client Project</h3>
-              <p className="card-subtitle">
-                {linkedProject
-                  ? `Linked to "${linkedProject.title}" (${linkedProject.status}${linkedProject.brief_approved ? " · Brief Approved" : " · Pending Approval"})`
-                  : "Saving creates a private draft record in Supabase linked to your Client account."}
-              </p>
-            </div>
-            {projectsLoaded && (
-              <select
-                className="select-input"
-                style={{ maxWidth: "280px" }}
-                value={linkedProjectId || ""}
-                onChange={(e) => setLinkedProjectId(e.target.value)}
-                aria-label="Target Client Project"
-              >
-                <option value="">New draft project</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.status})
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {actionError && (
-            <div className="notice-box notice-box--error" role="alert">
-              <AlertTriangle size={16} />
-              <p>{actionError}</p>
-            </div>
-          )}
-
-          <div className="bs-actions-bar">
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={handleSaveDraft}
-              disabled={savingDraft || submitting}
-            >
-              <Save size={14} />
-              <span>{savingDraft ? "Saving…" : "Save Project Draft"}</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={handleDownloadMarkdown}
-            >
-              <Download size={14} />
-              <span>Export Brief</span>
-            </button>
-
-            <CopyButton
-              text={markdownBrief}
-              label="Copy Brief"
-              copiedLabel="Brief Copied"
-              variant="secondary"
-              onResult={showToast}
+            <OptionalListField
+              id="scope-heading"
+              fieldKey="scope"
+              label="4. Project Scope"
+              placeholder="Add an included scope area"
+              items={briefDraft.scope}
+              onAdd={(text, origin) => addBriefListItem("scope", text, origin)}
+              onRemove={(id) => removeBriefListItem("scope", id)}
             />
 
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm brief-reset-btn"
-              onClick={handleResetBrief}
-            >
-              <RefreshCw size={14} />
-              <span>Reset</span>
-            </button>
+            <OptionalListField
+              id="features-heading"
+              fieldKey="features"
+              label="5. Required Pages and Features"
+              placeholder="Add a required page or feature"
+              items={briefDraft.features}
+              onAdd={(text, origin) => addBriefListItem("features", text, origin)}
+              onRemove={(id) => removeBriefListItem("features", id)}
+            />
 
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => handleApproveOrPublish(false)}
-              disabled={!linkedProject || approving || publishing}
-              title={!linkedProject ? "Save Project Draft first to approve." : undefined}
-            >
-              <ShieldCheck size={14} />
-              <span>
-                {approving
-                  ? "Approving…"
-                  : linkedProject?.brief_approved
-                    ? "Brief Approved"
-                    : "Approve Project Brief"}
-              </span>
-            </button>
+            <OptionalListField
+              id="content-reqs-heading"
+              fieldKey="contentRequirements"
+              label="7. Content Requirements"
+              placeholder="Copy, images, brand assets, or documents needed"
+              items={briefDraft.contentRequirements}
+              onAdd={(text, origin) => addBriefListItem("contentRequirements", text, origin)}
+              onRemove={(id) => removeBriefListItem("contentRequirements", id)}
+            />
 
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() => handleApproveOrPublish(true)}
-              disabled={!linkedProject || approving || publishing}
-              title={!linkedProject ? "Save Project Draft first to publish." : undefined}
-            >
-              <Rocket size={14} />
-              <span>{publishing ? "Publishing…" : "Publish Project"}</span>
-            </button>
-          </div>
+            <DeliverablesChecklist
+              items={briefDraft.deliverables}
+              onAdd={addDeliverable}
+              onToggle={toggleDeliverable}
+              onEdit={editDeliverable}
+              onRemove={removeDeliverable}
+            />
 
-          <p className="card-subtitle">
-            {linkedProject ? (
-              <>
-                View or manage this saved record in{" "}
-                <Link href="/client/projects" className="inline-link">
-                  My Projects
-                </Link>
-                .
-              </>
-            ) : (
-              <>
-                Save your draft first to enable <strong>Approve Project Brief</strong> and{" "}
-                <strong>Publish Project</strong>. Saved projects appear in{" "}
-                <Link href="/client/projects" className="inline-link">
-                  My Projects
-                </Link>
-                .
-              </>
-            )}
-          </p>
+            <div className="card">
+              <div className="req-section__title-row">
+                <h3 className="card-title">Optional Technical &amp; Implementation Fields</h3>
+                <StatusBadge
+                  label="OPTIONAL — CAN BE PROPOSED BY FREELANCER"
+                  variant="neutral"
+                  className="status-badge--compact"
+                />
+              </div>
+              <p className="card-subtitle" style={{ marginTop: "0.3rem" }}>
+                Fill only what you already know. Selected Freelancers can propose these after accepting your project, and you approve before anything becomes mutually agreed.
+              </p>
+            </div>
 
-          <details className="bs-source-details">
-            <summary>
-              <FileText
-                size={14}
-                style={{ display: "inline", verticalAlign: "-2px", marginRight: "0.35rem" }}
+            <OptionalListField
+              id="functional-reqs-heading"
+              fieldKey="functional_requirements"
+              label="6. Functional Requirements"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.functionalRequirements}
+              optional
+              onAdd={(text, origin) => addBriefListItem("functionalRequirements", text, origin)}
+              onRemove={(id) => removeBriefListItem("functionalRequirements", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:functional_requirements"}
+            />
+
+            <OptionalListField
+              id="dependencies-heading"
+              fieldKey="dependencies"
+              label="11. Dependencies"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.dependencies}
+              optional
+              onAdd={(text, origin) => addBriefListItem("dependencies", text, origin)}
+              onRemove={(id) => removeBriefListItem("dependencies", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:dependencies"}
+            />
+
+            <OptionalListField
+              id="technical-reqs-heading"
+              fieldKey="technical_requirements"
+              label="12. Technical Requirements"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.technicalRequirements}
+              optional
+              onAdd={(text, origin) => addBriefListItem("technicalRequirements", text, origin)}
+              onRemove={(id) => removeBriefListItem("technicalRequirements", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:technical_requirements"}
+            />
+
+            <OptionalListField
+              id="technical-constraints-heading"
+              fieldKey="technical_constraints"
+              label="13. Technical Constraints"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.technicalConstraints}
+              optional
+              onAdd={(text, origin) => addBriefListItem("technicalConstraints", text, origin)}
+              onRemove={(id) => removeBriefListItem("technicalConstraints", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:technical_constraints"}
+            />
+
+            <section className="card" aria-labelledby="implementation-approach-heading">
+              <div className="card-header">
+                <div>
+                  <div className="req-section__title-row">
+                    <h3 id="implementation-approach-heading" className="card-title">
+                      14. Implementation Approach
+                    </h3>
+                    <StatusBadge
+                      label="OPTIONAL — CAN BE PROPOSED BY FREELANCER"
+                      variant="neutral"
+                      className="status-badge--compact"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  disabled={suggestBusyKey === "technical:implementation_approach"}
+                  onClick={async () => {
+                    const res = await handleRequestSuggestion({
+                      category: "technical",
+                      fieldKey: "implementation_approach",
+                      itemLabel: "Implementation Approach",
+                      currentContext: briefDraft.implementationApproach,
+                    });
+                    if (res) setTechApproachSuggestion(res);
+                  }}
+                >
+                  <Sparkles size={14} />
+                  <span>{suggestBusyKey === "technical:implementation_approach" ? "Thinking…" : "GET AI SUGGESTION"}</span>
+                </button>
+              </div>
+              {techApproachSuggestion && (
+                <div className="notice-box notice-box--info" style={{ marginBottom: "0.75rem", flexDirection: "column", alignItems: "flex-start", gap: "0.45rem" }}>
+                  <StatusBadge label="AI SUGGESTED" variant="accent" className="status-badge--compact" />
+                  <p style={{ margin: 0 }}>{techApproachSuggestion.suggestion}</p>
+                  <div className="platform-inline-actions">
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      onClick={() => {
+                        updateBriefField("implementationApproach", techApproachSuggestion.suggestion);
+                        setTechApproachSuggestion(null);
+                      }}
+                    >
+                      Use Suggestion
+                    </button>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTechApproachSuggestion(null)}>
+                      Ignore
+                    </button>
+                  </div>
+                </div>
+              )}
+              <textarea
+                className="text-area"
+                rows={3}
+                placeholder="Optional — can be proposed by Freelancer"
+                value={briefDraft.implementationApproach}
+                onChange={(e) => updateBriefField("implementationApproach", e.target.value)}
               />
-              Preview Generated Markdown Output
-            </summary>
-            <pre className="markdown-preview" style={{ marginTop: "0.75rem" }}>
-              {markdownBrief}
-            </pre>
-          </details>
-        </div>
-      </section>
+            </section>
+
+            <OptionalListField
+              id="milestones-heading"
+              fieldKey="milestones"
+              label="15. Milestones"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.milestones}
+              optional
+              onAdd={(text, origin) => addBriefListItem("milestones", text, origin)}
+              onRemove={(id) => removeBriefListItem("milestones", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:milestones"}
+            />
+
+            <OptionalListField
+              id="acceptance-heading"
+              fieldKey="acceptance_criteria"
+              label="16. Acceptance Criteria"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.acceptanceCriteria}
+              optional
+              onAdd={(text, origin) => addBriefListItem("acceptanceCriteria", text, origin)}
+              onRemove={(id) => removeBriefListItem("acceptanceCriteria", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:acceptance_criteria"}
+            />
+
+            <OptionalListField
+              id="testing-reqs-heading"
+              fieldKey="testing_requirements"
+              label="17. Testing Requirements"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.testingRequirements}
+              optional
+              onAdd={(text, origin) => addBriefListItem("testingRequirements", text, origin)}
+              onRemove={(id) => removeBriefListItem("testingRequirements", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:testing_requirements"}
+            />
+
+            <OptionalListField
+              id="integration-reqs-heading"
+              fieldKey="integration_requirements"
+              label="18. Integration Requirements"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.integrationRequirements}
+              optional
+              onAdd={(text, origin) => addBriefListItem("integrationRequirements", text, origin)}
+              onRemove={(id) => removeBriefListItem("integrationRequirements", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:integration_requirements"}
+            />
+
+            <OptionalListField
+              id="special-reqs-heading"
+              fieldKey="special_requirements"
+              label="19. Special Requirements"
+              placeholder="Optional — can be proposed by Freelancer"
+              items={briefDraft.specialRequirements}
+              optional
+              onAdd={(text, origin) => addBriefListItem("specialRequirements", text, origin)}
+              onRemove={(id) => removeBriefListItem("specialRequirements", id)}
+              onSuggest={handleRequestSuggestion}
+              suggestBusy={suggestBusyKey === "technical:special_requirements"}
+            />
+
+            <div className="bs-continue-row">
+              <span className="card-subtitle">
+                Optional technical fields filled: <strong>{optionalTechnicalSummary.filled} / {optionalTechnicalSummary.total}</strong> (never blocks publishing).
+              </span>
+              <button type="button" className="btn btn--primary" onClick={handleUnlockSavePublish}>
+                <span>CONTINUE TO SAVE &amp; PUBLISH</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* 05 — SAVE, APPROVE & PUBLISH */}
+      {unlockedStep >= 5 && (
+        <>
+          <hr className="bs-divider" />
+          <section id="section-05-save" className="bs-section" aria-label="Save, Approve and Publish">
+            <SectionHeading
+              number="05 — SAVE, APPROVE & PUBLISH"
+              title="Pre-Publish Summary & Actions"
+              subtitle="Saving a draft keeps your project private. Approval and publishing each require your explicit confirmation."
+            />
+
+            <div className="card analysis-stack">
+              <div className="bs-completeness-row">
+                <OrbitalProgressRing
+                  percent={completeness.percent}
+                  size={84}
+                  stroke={7}
+                  sublabel="CORE"
+                />
+                <div style={{ flex: 1, minWidth: "220px" }}>
+                  <h3 className="card-title">{trimmedTitle || "Untitled Project"}</h3>
+                  <p className="card-subtitle">
+                    Confirmed: <strong>{confirmedReview.length}</strong> · Unclear:{" "}
+                    <strong>{unclearReview.length}</strong> · Missing:{" "}
+                    <strong>{missingReview.length}</strong> · Accepted AI Suggestions:{" "}
+                    <strong>{acceptedAiSuggestionsCount}</strong> · Optional Technical Fields:{" "}
+                    <strong>{optionalTechnicalSummary.filled}/{optionalTechnicalSummary.total}</strong> · Deliverables:{" "}
+                    <strong>{(briefDraft.deliverables || []).length}</strong> · Unresolved Decisions:{" "}
+                    <strong>{unresolvedDecisionsCount}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="bs-check-grid">
+                {completeness.checks.map((item) => (
+                  <a
+                    key={item.key}
+                    href={item.anchor}
+                    className={`bs-status-chip ${item.done ? "is-done" : "is-tbc"}`}
+                  >
+                    {item.done ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+                    <span>{item.label}</span>
+                    <small>{item.done ? "Ready" : "Unresolved"}</small>
+                  </a>
+                ))}
+              </div>
+
+              <div className="card-header" style={{ paddingBottom: "0.85rem", marginBottom: 0 }}>
+                <div>
+                  <h3 className="card-title">Target Client Project</h3>
+                  <p className="card-subtitle">
+                    {linkedProject
+                      ? `Linked to "${linkedProject.title}" (${linkedProject.status}${linkedProject.brief_approved ? " · Brief Approved" : " · Draft"})`
+                      : "Click Save Project Draft to persist this project in Supabase."}
+                  </p>
+                </div>
+                {projectsLoaded && (
+                  <select
+                    className="select-input"
+                    style={{ maxWidth: "280px" }}
+                    value={linkedProjectId || ""}
+                    onChange={(e) => setLinkedProjectId(e.target.value)}
+                    aria-label="Target Client Project"
+                  >
+                    <option value="">New draft project</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} ({p.status})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {actionError && (
+                <div className="notice-box notice-box--error" role="alert">
+                  <AlertTriangle size={16} />
+                  <p>{actionError}</p>
+                </div>
+              )}
+
+              <div className="bs-actions-bar">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={handleSaveDraft}
+                  disabled={savingDraft || submitting}
+                >
+                  <Save size={14} />
+                  <span>{savingDraft ? "Saving…" : "SAVE PROJECT DRAFT"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => handleApproveOrPublish(false)}
+                  disabled={!linkedProject || approving || publishing}
+                  title={!linkedProject ? "Save Project Draft first to approve." : undefined}
+                >
+                  <ShieldCheck size={14} />
+                  <span>
+                    {approving
+                      ? "Approving…"
+                      : linkedProject?.brief_approved
+                        ? "BRIEF APPROVED"
+                        : "APPROVE PROJECT BRIEF"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => handleApproveOrPublish(true)}
+                  disabled={!linkedProject || approving || publishing}
+                  title={!linkedProject ? "Save Project Draft first to publish." : undefined}
+                >
+                  <Rocket size={14} />
+                  <span>{publishing ? "Publishing…" : "PUBLISH PROJECT"}</span>
+                </button>
+
+                <button type="button" className="btn btn--ghost btn--sm" onClick={handleDownloadMarkdown}>
+                  <Download size={14} />
+                  <span>Export .md</span>
+                </button>
+
+                <CopyButton
+                  text={markdownBrief}
+                  label="Copy Brief"
+                  copiedLabel="Copied"
+                  variant="ghost"
+                  onResult={showToast}
+                />
+
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => scrollToSection("section-03-brief")}>
+                  <RefreshCw size={14} />
+                  <span>Back to Edit Brief</span>
+                </button>
+              </div>
+
+              <p className="card-subtitle">
+                Saved drafts and published projects appear in{" "}
+                <Link href="/client/projects" className="inline-link">
+                  My Projects
+                </Link>
+                . Optional technical fields left empty can be proposed by your selected Freelancer after accepting the project.
+              </p>
+
+              <details className="bs-source-details">
+                <summary>
+                  <FileText size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: "0.35rem" }} />
+                  Preview Generated Markdown Output
+                </summary>
+                <pre className="markdown-preview" style={{ marginTop: "0.75rem" }}>
+                  {markdownBrief}
+                </pre>
+              </details>
+            </div>
+          </section>
+        </>
+      )}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

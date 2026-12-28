@@ -11,6 +11,18 @@ export function isWorkspaceDraftEmpty(state) {
   if (state.analysisResult) return false;
   if (Array.isArray(state.aiQuestions) && state.aiQuestions.length > 0) return false;
   if (Array.isArray(state.customQuestions) && state.customQuestions.length > 0) return false;
+  if (state.linkedProjectId) return false;
+  if ((state.unlockedStep ?? 1) > 1) return false;
+  if (state.reviewConfirmed || state.briefReviewed) return false;
+
+  const rev = state.reviewItems ?? {};
+  if (
+    (Array.isArray(rev.confirmed) && rev.confirmed.length > 0) ||
+    (Array.isArray(rev.unclear) && rev.unclear.length > 0) ||
+    (Array.isArray(rev.missing) && rev.missing.length > 0)
+  ) {
+    return false;
+  }
 
   const brief = state.briefDraft ?? {};
   if ((brief.overview ?? "").trim().length > 0) return false;
@@ -18,10 +30,16 @@ export function isWorkspaceDraftEmpty(state) {
   const listKeys = [
     "scope",
     "features",
-    "technicalRequirements",
+    "functionalRequirements",
     "contentRequirements",
-    "acceptanceCriteria",
     "dependencies",
+    "technicalRequirements",
+    "technicalConstraints",
+    "milestones",
+    "acceptanceCriteria",
+    "testingRequirements",
+    "integrationRequirements",
+    "specialRequirements",
     "confirmedRequirements",
     "deliverables",
     "pendingClarifications",
@@ -29,7 +47,15 @@ export function isWorkspaceDraftEmpty(state) {
   for (const key of listKeys) {
     if (Array.isArray(brief[key]) && brief[key].length > 0) return false;
   }
-  const scalarDefaults = ["objectives", "targetAudience", "deadline", "budget", "constraints", "responsibilities"];
+  const scalarDefaults = [
+    "objectives",
+    "targetAudience",
+    "deadline",
+    "budget",
+    "constraints",
+    "responsibilities",
+    "implementationApproach",
+  ];
   for (const key of scalarDefaults) {
     const val = (brief[key] ?? "").trim();
     if (val.length > 0 && val !== "To Be Confirmed") return false;
@@ -39,15 +65,10 @@ export function isWorkspaceDraftEmpty(state) {
 
 /**
  * Reconcile a draft loaded from sessionStorage with the authoritative auth user ID.
- * `activeOwner`:
- *   - undefined: auth initialization has not resolved yet
- *   - null:      confirmed signed out
- *   - string:    confirmed authenticated user ID (takes strict priority)
  */
 export function reconcileHydratedDraft({ parsedDraft, activeOwner, createInitialState, createEmptyBriefDraft }) {
   const empty = createInitialState();
 
-  // Confirmed signed out: never restore any persisted draft.
   if (activeOwner === null) {
     return { nextState: empty, shouldClearStorage: true };
   }
@@ -65,7 +86,6 @@ export function reconcileHydratedDraft({ parsedDraft, activeOwner, createInitial
       ? parsedDraft.draftOwnerUserId
       : null;
 
-  // Auth resolved to a concrete user: block any foreign user's draft strictly.
   if (typeof activeOwner === "string") {
     if (storedOwner && storedOwner !== activeOwner) {
       return {
@@ -82,12 +102,17 @@ export function reconcileHydratedDraft({ parsedDraft, activeOwner, createInitial
           ...createEmptyBriefDraft(),
           ...(parsedDraft.briefDraft ?? {}),
         },
+        reviewItems: {
+          confirmed: [],
+          unclear: [],
+          missing: [],
+          ...(parsedDraft.reviewItems ?? {}),
+        },
       },
       shouldClearStorage: false,
     };
   }
 
-  // Auth not resolved yet: keep draft in memory provisionally until bindDraftOwner/clearWorkspace runs.
   return {
     nextState: {
       ...empty,
@@ -96,6 +121,12 @@ export function reconcileHydratedDraft({ parsedDraft, activeOwner, createInitial
       briefDraft: {
         ...createEmptyBriefDraft(),
         ...(parsedDraft.briefDraft ?? {}),
+      },
+      reviewItems: {
+        confirmed: [],
+        unclear: [],
+        missing: [],
+        ...(parsedDraft.reviewItems ?? {}),
       },
     },
     shouldClearStorage: false,

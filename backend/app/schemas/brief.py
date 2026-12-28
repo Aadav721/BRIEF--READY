@@ -295,3 +295,59 @@ class ProjectBriefOutput(BaseModel):
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     project_brief: ProjectBriefDetails = Field(default_factory=ProjectBriefDetails)
     metadata: AnalysisMetadata
+
+
+class BriefSuggestionRequest(BaseModel):
+    """Input for optional AI suggestion on an unclear, missing, or technical brief field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_title: str = Field(..., min_length=2, max_length=200)
+    original_request: str = Field(..., min_length=10, max_length=20000)
+    category: Literal["unclear", "missing", "technical"]
+    field_key: str = Field(..., min_length=1, max_length=80)
+    item_label: str = Field(..., min_length=2, max_length=300)
+    current_context: str = Field(default="", max_length=2000)
+
+    @field_validator("project_title", "original_request", "item_label")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Field cannot be empty or whitespace-only.")
+        return stripped
+
+
+class BriefSuggestionAIOutput(BaseModel):
+    """Structured LLM output for optional advisory suggestion."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    suggestion: str = Field(
+        ...,
+        min_length=5,
+        max_length=1200,
+        description="Concise optional suggestion or wording the client can edit or ignore. Never invent prices, deadlines, or guarantees.",
+    )
+    suggested_question: str = Field(
+        default="",
+        max_length=400,
+        description="Optional clarifying question suitable to ask the stakeholder if unresolved.",
+    )
+    rationale: str = Field(
+        default="",
+        max_length=400,
+        description="Brief reason why this suggestion or decision may help clarify the project.",
+    )
+
+
+class BriefSuggestionResponse(BaseModel):
+    """Public response for POST /api/v1/analysis/suggest."""
+
+    suggestion: str
+    suggested_question: str = ""
+    rationale: str = ""
+    status_label: Literal["AI SUGGESTED"] = "AI SUGGESTED"
+    advisory_only: bool = True
+    provider: str = "gemini"
+    model: str = ""

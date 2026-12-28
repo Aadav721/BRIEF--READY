@@ -132,6 +132,28 @@ export default function ApprovedBriefViewer({ brief }) {
           )}
         </div>
       )}
+
+      {Array.isArray(brief.agreed_technical_details) && brief.agreed_technical_details.length > 0 && (
+        <div className="analysis-stack">
+          <div className="req-section__title-row">
+            <h4 className="form-label" style={{ margin: 0 }}>Mutually Agreed Technical Details</h4>
+            <StatusBadge label="MUTUALLY AGREED" variant="confirmed" className="status-badge--compact" />
+          </div>
+          <ul className="plain-list">
+            {brief.agreed_technical_details.map((item, idx) => (
+              <li key={item.proposal_id || idx}>
+                <strong>{item.field_label}:</strong> {item.proposed_text}
+                {item.agreed_at && (
+                  <span className="card-subtitle">
+                    {" "}
+                    (agreed {new Date(item.agreed_at).toLocaleString()})
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

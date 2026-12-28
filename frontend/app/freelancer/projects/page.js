@@ -7,6 +7,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
 import ApprovedBriefViewer from "@/components/project/ApprovedBriefViewer";
 import ProjectMessageThread from "@/components/project/ProjectMessageThread";
+import TechnicalProposalsPanel from "@/components/project/TechnicalProposalsPanel";
 import { useAuth } from "@/components/providers/AuthProvider";
 import {
   createProjectSubmission,
@@ -477,6 +478,15 @@ function FreelancerProjectsContent() {
                       })}
                     </div>
                   )}
+
+                  <TechnicalProposalsPanel
+                    selectionId={sel.id}
+                    role="freelancer"
+                    canPropose={canWorkOrSubmit}
+                    getAccessToken={getAccessToken}
+                    onAgreed={refreshData}
+                    notify={notify}
+                  />
 
                   <ProjectMessageThread
                     selectionId={sel.id}

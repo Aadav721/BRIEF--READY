@@ -853,3 +853,47 @@ export function uploadCertificateWithProgress(formData, accessToken, onProgress)
     xhr.send(formData);
   });
 }
+
+/**
+ * Request an optional AI suggestion for an unclear, missing, or technical brief field.
+ * Advisory only — never auto-confirms requirements.
+ */
+export async function requestBriefSuggestion(payload, accessToken) {
+  return apiRequest("/api/v1/analysis/suggest", {
+    method: "POST",
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+    timeoutMs: 25000,
+  });
+}
+
+export async function listTechnicalProposals(selectionId, accessToken) {
+  return apiRequest(
+    `/api/v1/platform/selections/${encodeURIComponent(selectionId)}/technical-proposals`,
+    { method: "GET", headers: authHeaders(accessToken), timeoutMs: 12000 }
+  );
+}
+
+export async function submitTechnicalProposal(selectionId, payload, accessToken) {
+  return apiRequest(
+    `/api/v1/platform/selections/${encodeURIComponent(selectionId)}/technical-proposals`,
+    {
+      method: "POST",
+      headers: authHeaders(accessToken, true),
+      body: JSON.stringify(payload),
+      timeoutMs: 15000,
+    }
+  );
+}
+
+export async function reviewTechnicalProposal(selectionId, proposalId, payload, accessToken) {
+  return apiRequest(
+    `/api/v1/platform/selections/${encodeURIComponent(selectionId)}/technical-proposals/${encodeURIComponent(proposalId)}/review`,
+    {
+      method: "POST",
+      headers: authHeaders(accessToken, true),
+      body: JSON.stringify(payload),
+      timeoutMs: 15000,
+    }
+  );
+}

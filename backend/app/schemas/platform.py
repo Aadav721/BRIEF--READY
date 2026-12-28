@@ -329,6 +329,48 @@ class ProjectMessageInput(BaseModel):
         return cleaned
 
 
+TechnicalProposalFieldKey = Literal[
+    "dependencies",
+    "technical_requirements",
+    "technical_constraints",
+    "implementation_approach",
+    "architecture_decisions",
+    "milestones",
+    "acceptance_criteria",
+    "testing_requirements",
+    "integration_requirements",
+    "functional_requirements",
+    "hosting_requirements",
+    "special_requirements",
+]
+
+
+class TechnicalProposalInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field_key: TechnicalProposalFieldKey
+    field_label: str = Field(..., min_length=2, max_length=80)
+    proposed_text: str = Field(..., min_length=2, max_length=1200)
+    rationale: str = Field(default="", max_length=350)
+
+    @field_validator("field_label", "proposed_text", "rationale")
+    @classmethod
+    def trim_proposal_fields(cls, value: str) -> str:
+        return value.strip()
+
+
+class TechnicalProposalReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["ACCEPT", "REJECT", "REQUEST_CHANGES"]
+    note: str = Field(default="", max_length=350)
+
+    @field_validator("note")
+    @classmethod
+    def trim_review_note(cls, value: str) -> str:
+        return value.strip()
+
+
 class CertificateVisibilityInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

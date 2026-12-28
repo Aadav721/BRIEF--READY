@@ -9,8 +9,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.config import Settings
 from app.db.supabase_rest import SupabaseRestClient, SupabaseRestError
-from app.schemas.brief import ProjectBriefOutput, ProjectRequestInput
+from app.schemas.brief import (
+    BriefSuggestionRequest,
+    BriefSuggestionResponse,
+    ProjectBriefOutput,
+    ProjectRequestInput,
+)
 from app.services.ai.analysis_service import analyze_project_request
+from app.services.ai.platform_ai import generate_brief_suggestion_ai
 from app.services.ai.base import (
     AIProviderAuthError,
     AIProviderError,
@@ -133,3 +139,51 @@ async def create_analysis(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="AI analysis failed safely. Please try again.",
         ) from exc
+
+
+@router.post(
+    "/analysis/suggest",
+    response_model=BriefSuggestionResponse,
+    summary="Generate an optional AI suggestion for an unclear, missing, or technical brief field",
+)
+async def suggest_brief_item(
+    payload: BriefSuggestionRequest,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(require_client_user),
+) -> BriefSuggestionResponse:
+    """Client-only advisory suggestion endpoint. Never mutates project data or auto-confirms items."""
+    logger.info(
+        "Brief suggestion requested (user_id=%s, category=%s, field_key=%s)",
+        current_user.id,
+        payload.category,
+        payload.field_key,
+    )
+    try:
+        parsed, model = await generate_brief_suggestion_ai(
+            request.app.state.settings,
+            project_title=payload.project_title,
+            original_request=payload.original_request,
+            category=payload.category,
+            field_key=payload.field_key,
+            item_label=payload.item_label,
+            current_context=payload.current_context,
+        )
+    except AIProviderNotConfiguredError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except AIProviderRateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except AIProviderTimeoutError as exc:
+        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(exc)) from exc
+    except (AIProviderAuthError, AIProviderInvalidResponseError) as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except AIProviderUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    return BriefSuggestionResponse(
+        suggestion=parsed.suggestion,
+        suggested_question=parsed.suggested_question,
+        rationale=parsed.rationale,
+        status_label="AI SUGGESTED",
+        advisory_only=True,
+        provider="gemini",
+        model=model,
+    )

@@ -1,13 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import {
-  SAMPLE_CLARIFICATION_QUESTIONS,
-  SAMPLE_CONFIRMED_REQUIREMENTS,
-  SAMPLE_DELIVERABLES,
-  SAMPLE_MISSING_INFORMATION,
-} from "@/lib/samplePreview";
-import { TBC } from "@/lib/briefFormatter";
+import { normalizeEditableValue } from "@/lib/briefFormatter";
 import {
   applyDraftOwner,
   isWorkspaceDraftEmpty,
@@ -16,27 +10,60 @@ import {
 
 const STORAGE_KEY = "briefready_phase3_session_v1";
 
+function createEmptyReviewItems() {
+  return {
+    confirmed: [],
+    unclear: [],
+    missing: [],
+  };
+}
+
 function createEmptyBriefDraft() {
   return {
     overview: "",
-    objectives: TBC,
-    targetAudience: TBC,
-    deadline: TBC,
-    budget: TBC,
-    constraints: TBC,
-    responsibilities: TBC,
+    objectives: "",
+    targetAudience: "",
     scope: [],
     features: [],
-    technicalRequirements: [],
+    functionalRequirements: [],
     contentRequirements: [],
-    acceptanceCriteria: [],
-    dependencies: [],
-    confirmedRequirements: [],
     deliverables: [],
+    budget: "",
+    deadline: "",
+    dependencies: [],
+    technicalRequirements: [],
+    technicalConstraints: [],
+    implementationApproach: "",
+    milestones: [],
+    acceptanceCriteria: [],
+    testingRequirements: [],
+    integrationRequirements: [],
+    specialRequirements: [],
+    constraints: "",
+    responsibilities: "",
+    confirmedRequirements: [],
     pendingClarifications: [],
     isSampleLoaded: false,
     isAiGenerated: false,
   };
+}
+
+function sanitizeHydratedBrief(brief = {}) {
+  const merged = { ...createEmptyBriefDraft(), ...brief };
+  const scalarFields = [
+    "overview",
+    "objectives",
+    "targetAudience",
+    "budget",
+    "deadline",
+    "constraints",
+    "responsibilities",
+    "implementationApproach",
+  ];
+  for (const key of scalarFields) {
+    merged[key] = normalizeEditableValue(merged[key]);
+  }
+  return merged;
 }
 
 function createInitialState() {
@@ -46,10 +73,14 @@ function createInitialState() {
     projectTitle: "",
     rawRequest: "",
     submittedAt: null,
-    analysisMode: "live", // "live" | "sample"
+    analysisMode: "live",
     analysisResult: null,
     aiQuestions: [],
     customQuestions: [],
+    unlockedStep: 1, // Sequential workflow: 1 | 2 | 3 | 5
+    reviewConfirmed: false,
+    briefReviewed: false,
+    reviewItems: createEmptyReviewItems(),
     briefDraft: createEmptyBriefDraft(),
   };
 }
@@ -63,17 +94,13 @@ const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {
   const [state, setState] = useState(createInitialState);
   const [hydrated, setHydrated] = useState(false);
-  // Tracks authoritative auth owner: undefined = loading, null = signed out, string = user ID.
   const activeOwnerRef = useRef(undefined);
 
-  // Restore session-only draft after mount, giving priority to any already-resolved auth owner.
   useEffect(() => {
     let parsed = null;
     try {
       const saved = window.sessionStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        parsed = JSON.parse(saved);
-      }
+      if (saved) parsed = JSON.parse(saved);
     } catch {
       parsed = null;
     }
@@ -92,11 +119,28 @@ export function WorkspaceProvider({ children }) {
         // Ignore storage errors.
       }
     }
-    setState(nextState);
+
+    const cleanedBrief = sanitizeHydratedBrief(nextState.briefDraft);
+    // Keep legacy hydrated analysis sessions accessible at Step 2+.
+    const derivedUnlocked =
+      nextState.unlockedStep && nextState.unlockedStep >= 1
+        ? nextState.unlockedStep
+        : nextState.analysisResult
+          ? 2
+          : 1;
+
+    setState({
+      ...nextState,
+      briefDraft: cleanedBrief,
+      unlockedStep: derivedUnlocked,
+      reviewItems: {
+        ...createEmptyReviewItems(),
+        ...(nextState.reviewItems ?? {}),
+      },
+    });
     setHydrated(true);
   }, []);
 
-  // Persist only non-empty drafts; keep sessionStorage clean after clearWorkspace()/sign-out.
   useEffect(() => {
     if (!hydrated) return;
     try {
@@ -106,7 +150,7 @@ export function WorkspaceProvider({ children }) {
         window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       }
     } catch {
-      // Storage quota/privacy errors should not crash the UI.
+      // Ignore storage errors.
     }
   }, [state, hydrated]);
 
@@ -114,7 +158,7 @@ export function WorkspaceProvider({ children }) {
     setState((prev) => ({
       ...prev,
       projectTitle: (projectTitle ?? "").trim(),
-      rawRequest: rawRequest.trim(),
+      rawRequest: (rawRequest ?? "").trim(),
       submittedAt: new Date().toISOString(),
       analysisMode: "live",
       analysisResult: null,
@@ -124,35 +168,51 @@ export function WorkspaceProvider({ children }) {
 
   const applyLiveAnalysis = useCallback(({ projectTitle, analysis }) => {
     const brief = analysis.project_brief ?? {};
+    const now = Date.now();
 
-    const confirmedItems = (analysis.confirmed_requirements ?? []).map((item, idx) => ({
-      id: `ai-conf-${idx}-${Date.now()}`,
-      text: `${item.requirement} (excerpt: "${item.source_excerpt}")`,
-      origin: "ai",
+    const confirmedReview = (analysis.confirmed_requirements ?? []).map((item, idx) => ({
+      id: `rev-conf-${idx}-${now}`,
+      requirement: item.requirement,
+      originalWording: item.source_excerpt || "",
+      editableValue: item.requirement,
+      status: "CLIENT PROVIDED",
+      importance: item.importance || "medium",
+    }));
+
+    const unclearReview = (analysis.unclear_requirements ?? []).map((item, idx) => ({
+      id: `rev-unc-${idx}-${now}`,
+      requirement: item.requirement,
+      originalWording: item.source_excerpt || "",
+      issue: item.issue || "",
+      editableValue: "",
+      aiSuggestion: null,
+      acceptedAiSuggestion: false,
+      ignored: false,
+      status: "UNRESOLVED",
+      importance: item.importance || "medium",
+    }));
+
+    const missingReview = (analysis.missing_requirements ?? []).map((item, idx) => ({
+      id: `rev-miss-${idx}-${now}`,
+      requirement: item.requirement,
+      reason: item.reason || "",
+      editableValue: "",
+      aiSuggestion: null,
+      acceptedAiSuggestion: false,
+      ignored: false,
+      status: "UNRESOLVED",
+      importance: item.importance || "medium",
     }));
 
     const deliverables = (analysis.deliverables ?? []).map((item, idx) => ({
-      id: `ai-deliv-${idx}-${Date.now()}`,
+      id: `ai-deliv-${idx}-${now}`,
       text: item.description ? `${item.title} — ${item.description}` : item.title,
       completed: item.status === "completed",
       origin: "ai",
     }));
 
-    const pendingClarifications = [
-      ...(analysis.missing_requirements ?? []).map((item, idx) => ({
-        id: `ai-miss-${idx}-${Date.now()}`,
-        text: `[Missing] ${item.requirement}`,
-        origin: "ai",
-      })),
-      ...(analysis.unclear_requirements ?? []).map((item, idx) => ({
-        id: `ai-unc-${idx}-${Date.now()}`,
-        text: `[Unclear] ${item.requirement} — ${item.issue}`,
-        origin: "ai",
-      })),
-    ];
-
     const aiQuestions = (analysis.clarification_questions ?? []).map((item, idx) => ({
-      id: `ai-q-${idx}-${Date.now()}`,
+      id: `ai-q-${idx}-${now}`,
       priority: String(item.priority || "medium").toUpperCase(),
       question: item.question,
       relatedRequirement: item.related_requirement || "General",
@@ -170,15 +230,25 @@ export function WorkspaceProvider({ children }) {
       analysisMode: "live",
       analysisResult: analysis,
       aiQuestions,
+      unlockedStep: Math.max(prev.unlockedStep || 1, 2),
+      reviewConfirmed: false,
+      briefReviewed: false,
+      reviewItems: {
+        confirmed: confirmedReview,
+        unclear: unclearReview,
+        missing: missingReview,
+      },
       briefDraft: {
-        overview: analysis.project_summary || "",
-        objectives: brief.objective || TBC,
-        targetAudience: brief.target_audience || TBC,
-        deadline: brief.deadline || TBC,
-        constraints: brief.constraints || TBC,
-        responsibilities: brief.responsibilities || TBC,
+        ...createEmptyBriefDraft(),
+        overview: normalizeEditableValue(analysis.project_summary),
+        objectives: normalizeEditableValue(brief.objective),
+        targetAudience: normalizeEditableValue(brief.target_audience),
+        deadline: normalizeEditableValue(brief.deadline),
+        budget: "",
+        constraints: normalizeEditableValue(brief.constraints),
+        responsibilities: normalizeEditableValue(brief.responsibilities),
         scope: (brief.scope ?? []).map((text, idx) => ({
-          id: `ai-scope-${idx}-${Date.now()}`,
+          id: `ai-scope-${idx}-${now}`,
           text,
           origin: "ai",
         })),
@@ -187,37 +257,32 @@ export function WorkspaceProvider({ children }) {
             ? brief.features
             : (analysis.confirmed_requirements ?? []).map((item) => item.requirement)
         ).map((text, idx) => ({
-          id: `ai-feat-${idx}-${Date.now()}`,
+          id: `ai-feat-${idx}-${now}`,
           text,
           origin: "ai",
         })),
         contentRequirements: (brief.content_requirements ?? []).map((text, idx) => ({
-          id: `ai-content-${idx}-${Date.now()}`,
+          id: `ai-content-${idx}-${now}`,
           text,
           origin: "ai",
         })),
         acceptanceCriteria: (brief.acceptance_criteria ?? []).map((text, idx) => ({
-          id: `ai-accept-${idx}-${Date.now()}`,
+          id: `ai-accept-${idx}-${now}`,
           text,
           origin: "ai",
         })),
-        confirmedRequirements: confirmedItems,
+        confirmedRequirements: confirmedReview.map((item) => ({
+          id: item.id,
+          text: item.originalWording
+            ? `${item.requirement} (excerpt: "${item.originalWording}")`
+            : item.requirement,
+          origin: "ai",
+        })),
         deliverables,
-        pendingClarifications,
+        pendingClarifications: [],
         isSampleLoaded: false,
         isAiGenerated: true,
       },
-    }));
-  }, []);
-
-  const clearProjectRequest = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      projectTitle: "",
-      rawRequest: "",
-      submittedAt: null,
-      analysisResult: null,
-      aiQuestions: [],
     }));
   }, []);
 
@@ -225,6 +290,9 @@ export function WorkspaceProvider({ children }) {
     setState((prev) => ({
       ...prev,
       projectTitle,
+      // Editing upstream Section 01 invalidates downstream approvals only — never deletes work.
+      reviewConfirmed: false,
+      briefReviewed: false,
     }));
   }, []);
 
@@ -232,6 +300,8 @@ export function WorkspaceProvider({ children }) {
     setState((prev) => ({
       ...prev,
       rawRequest,
+      reviewConfirmed: false,
+      briefReviewed: false,
     }));
   }, []);
 
@@ -239,6 +309,77 @@ export function WorkspaceProvider({ children }) {
     setState((prev) => ({
       ...prev,
       linkedProjectId: linkedProjectId || null,
+    }));
+  }, []);
+
+  const updateReviewItem = useCallback((bucket, id, patch) => {
+    setState((prev) => ({
+      ...prev,
+      briefReviewed: false,
+      reviewItems: {
+        ...prev.reviewItems,
+        [bucket]: (prev.reviewItems?.[bucket] ?? []).map((item) =>
+          item.id === id ? { ...item, ...patch } : item
+        ),
+      },
+    }));
+  }, []);
+
+  const confirmReviewAndUnlockBrief = useCallback(() => {
+    setState((prev) => {
+      const confirmedItems = (prev.reviewItems?.confirmed ?? []).map((item) => ({
+        id: item.id,
+        text: item.originalWording
+          ? `${item.editableValue || item.requirement} (excerpt: "${item.originalWording}")`
+          : item.editableValue || item.requirement,
+        origin: item.status === "CLIENT APPROVED" ? "user" : "ai",
+      }));
+      const unresolvedClarifications = [
+        ...(prev.reviewItems?.unclear ?? []),
+        ...(prev.reviewItems?.missing ?? []),
+      ]
+        .filter((i) => !i.ignored && i.status === "UNRESOLVED")
+        .map((i) => ({
+          id: `unres-${i.id}`,
+          text: i.requirement,
+          origin: "ai",
+        }));
+
+      return {
+        ...prev,
+        unlockedStep: Math.max(prev.unlockedStep || 1, 3),
+        reviewConfirmed: true,
+        briefDraft: {
+          ...prev.briefDraft,
+          confirmedRequirements: confirmedItems,
+          pendingClarifications: unresolvedClarifications,
+        },
+      };
+    });
+  }, []);
+
+  const unlockSavePublishStep = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      unlockedStep: 5,
+      briefReviewed: true,
+    }));
+  }, []);
+
+  const clearProjectRequest = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      linkedProjectId: null,
+      projectTitle: "",
+      rawRequest: "",
+      submittedAt: null,
+      analysisResult: null,
+      aiQuestions: [],
+      unlockedStep: 1,
+      reviewConfirmed: false,
+      briefReviewed: false,
+      reviewItems: createEmptyReviewItems(),
+      briefDraft: createEmptyBriefDraft(),
     }));
   }, []);
 
@@ -252,6 +393,7 @@ export function WorkspaceProvider({ children }) {
   const updateBriefField = useCallback((field, value) => {
     setState((prev) => ({
       ...prev,
+      briefReviewed: false,
       briefDraft: {
         ...prev.briefDraft,
         [field]: value,
@@ -259,16 +401,17 @@ export function WorkspaceProvider({ children }) {
     }));
   }, []);
 
-  const addBriefListItem = useCallback((listKey, text) => {
+  const addBriefListItem = useCallback((listKey, text, origin = "user") => {
     const trimmed = (text ?? "").trim();
     if (!trimmed) return;
     setState((prev) => ({
       ...prev,
+      briefReviewed: false,
       briefDraft: {
         ...prev.briefDraft,
         [listKey]: [
           ...(prev.briefDraft[listKey] ?? []),
-          { id: makeId(listKey), text: trimmed, origin: "user" },
+          { id: makeId(listKey), text: trimmed, origin },
         ],
       },
     }));
@@ -277,6 +420,7 @@ export function WorkspaceProvider({ children }) {
   const removeBriefListItem = useCallback((listKey, id) => {
     setState((prev) => ({
       ...prev,
+      briefReviewed: false,
       briefDraft: {
         ...prev.briefDraft,
         [listKey]: (prev.briefDraft[listKey] ?? []).filter((item) => item.id !== id),
@@ -289,6 +433,7 @@ export function WorkspaceProvider({ children }) {
     if (!trimmed) return;
     setState((prev) => ({
       ...prev,
+      briefReviewed: false,
       briefDraft: {
         ...prev.briefDraft,
         deliverables: [
@@ -316,6 +461,7 @@ export function WorkspaceProvider({ children }) {
     if (!trimmed) return;
     setState((prev) => ({
       ...prev,
+      briefReviewed: false,
       briefDraft: {
         ...prev.briefDraft,
         deliverables: prev.briefDraft.deliverables.map((item) =>
@@ -328,6 +474,7 @@ export function WorkspaceProvider({ children }) {
   const removeDeliverable = useCallback((id) => {
     setState((prev) => ({
       ...prev,
+      briefReviewed: false,
       briefDraft: {
         ...prev.briefDraft,
         deliverables: prev.briefDraft.deliverables.filter((item) => item.id !== id),
@@ -347,7 +494,7 @@ export function WorkspaceProvider({ children }) {
           priority: priority || "MEDIUM",
           question: trimmed,
           relatedRequirement: "User-added question",
-          rationale: "Added manually by you during requirement review.",
+          rationale: "Added manually during review.",
           origin: "user",
         },
       ],
@@ -376,48 +523,11 @@ export function WorkspaceProvider({ children }) {
     }));
   }, []);
 
-  const loadSampleBriefStructure = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      projectTitle: prev.projectTitle || "Sample Website Request (Preview)",
-      briefDraft: {
-        ...createEmptyBriefDraft(),
-        overview:
-          "Sample structure illustrating how a vague website request maps into an editable brief. Replace with confirmed client details before sharing.",
-        objectives:
-          "To Be Confirmed — clarify target audience, conversion goals, and launch success metrics.",
-        confirmedRequirements: SAMPLE_CONFIRMED_REQUIREMENTS.map((item) => ({
-          id: `brief-${item.id}`,
-          text: `${item.title} (excerpt: "${item.sourceExcerpt}")`,
-          origin: "sample",
-        })),
-        deliverables: SAMPLE_DELIVERABLES.map((item) => ({ ...item })),
-        constraints: TBC,
-        timeline: `${TBC} — client mentioned “quickly” without a target date.`,
-        deadline: TBC,
-        responsibilities: TBC,
-        pendingClarifications: [
-          ...SAMPLE_MISSING_INFORMATION.slice(0, 3).map((item) => ({
-            id: `clarify-${item.id}`,
-            text: item.title,
-            origin: "sample",
-          })),
-          ...SAMPLE_CLARIFICATION_QUESTIONS.slice(0, 3).map((item) => ({
-            id: `clarify-${item.id}`,
-            text: item.question,
-            origin: "sample",
-          })),
-        ],
-        isSampleLoaded: true,
-        isAiGenerated: false,
-      },
-    }));
-  }, []);
-
   const resetBriefDraft = useCallback(() => {
     setState((prev) => ({
       ...prev,
       linkedProjectId: null,
+      briefReviewed: false,
       briefDraft: createEmptyBriefDraft(),
     }));
   }, []);
@@ -427,7 +537,7 @@ export function WorkspaceProvider({ children }) {
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
-      // Ignore storage access errors.
+      // Ignore storage errors.
     }
     setState(createInitialState());
   }, []);
@@ -441,7 +551,7 @@ export function WorkspaceProvider({ children }) {
         try {
           window.sessionStorage.removeItem(STORAGE_KEY);
         } catch {
-          // Ignore storage access errors.
+          // Ignore storage errors.
         }
       }
       return nextState;
@@ -459,6 +569,9 @@ export function WorkspaceProvider({ children }) {
       updateProjectTitle,
       updateRawRequest,
       setLinkedProjectId,
+      updateReviewItem,
+      confirmReviewAndUnlockBrief,
+      unlockSavePublishStep,
       clearProjectRequest,
       setAnalysisMode,
       updateBriefField,
@@ -472,7 +585,6 @@ export function WorkspaceProvider({ children }) {
       editQuestion,
       removeQuestion,
       removeCustomQuestion: (id) => removeQuestion(id, "user"),
-      loadSampleBriefStructure,
       resetBriefDraft,
       clearWorkspace,
       bindDraftOwner,
@@ -485,6 +597,9 @@ export function WorkspaceProvider({ children }) {
       updateProjectTitle,
       updateRawRequest,
       setLinkedProjectId,
+      updateReviewItem,
+      confirmReviewAndUnlockBrief,
+      unlockSavePublishStep,
       clearProjectRequest,
       setAnalysisMode,
       updateBriefField,
@@ -497,7 +612,6 @@ export function WorkspaceProvider({ children }) {
       addCustomQuestion,
       editQuestion,
       removeQuestion,
-      loadSampleBriefStructure,
       resetBriefDraft,
       clearWorkspace,
       bindDraftOwner,

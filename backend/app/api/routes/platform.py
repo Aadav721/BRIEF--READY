@@ -9,6 +9,8 @@ is enforced on every single operation.
 from __future__ import annotations
 
 import hashlib
+import json
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -30,6 +32,8 @@ from app.schemas.platform import (
     ProjectSubmissionInput,
     ProjectSubmissionReviewInput,
     RoleSelectionRequest,
+    TechnicalProposalInput,
+    TechnicalProposalReviewInput,
 )
 from app.services.certificates.verifier import (
     MAX_PROJECT_DOC_BYTES,
@@ -866,15 +870,20 @@ def _sanitize_approved_brief(source: dict[str, Any], proj: dict[str, Any]) -> di
         "source",
         "project_title",
         "project_summary",
+        "original_request",
         "confirmed_count",
         "unclear_count",
         "missing_count",
         "confirmed_requirements",
         "unclear_requirements",
         "missing_requirements",
+        "accepted_ai_suggestions",
+        "review_decisions",
         "deliverables",
         "clarification_questions",
         "project_brief",
+        "agreed_technical_details",
+        "revision_history",
         "metadata",
     )
     sanitized: dict[str, Any] = {k: source[k] for k in allowed_keys if k in source}
@@ -1200,7 +1209,336 @@ async def list_project_messages(
         )
     except SupabaseRestError as exc:
         raise _http_from_supabase(exc) from exc
-    return {"messages": rows if isinstance(rows, list) else []}
+    visible = [
+        m
+        for m in (rows if isinstance(rows, list) else [])
+        if not (
+            isinstance(m, dict)
+            and str(m.get("body") or "").startswith(
+                (_TECH_PROPOSAL_PREFIX, _TECH_DECISION_PREFIX)
+            )
+        )
+    ]
+    return {"messages": visible}
+
+
+_TECH_PROPOSAL_PREFIX = "[BRIEFREADY_TECH_PROPOSAL_V1] "
+_TECH_DECISION_PREFIX = "[BRIEFREADY_TECH_DECISION_V1] "
+_ACTIVE_PROPOSAL_STATUSES = (
+    "ACCEPTED",
+    "WORK_IN_PROGRESS",
+    "REVISION_REQUESTED",
+    "SUBMITTED_FOR_REVIEW",
+    "COMPLETED",
+)
+
+
+def _fold_technical_proposals(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Reconstruct immutable proposal state and revision history from RLS-scoped messages."""
+    proposals_by_id: dict[str, dict[str, Any]] = {}
+    history: list[dict[str, Any]] = []
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        body = str(msg.get("body") or "")
+        created_at = msg.get("created_at") or ""
+        sender_role = msg.get("sender_role") or ""
+        sender_user_id = msg.get("sender_user_id") or ""
+        if body.startswith(_TECH_PROPOSAL_PREFIX) and sender_role == "freelancer":
+            try:
+                data = json.loads(body[len(_TECH_PROPOSAL_PREFIX):])
+            except (ValueError, TypeError):
+                continue
+            pid = str(data.get("proposal_id") or msg.get("id") or "")
+            if not pid:
+                continue
+            entry = {
+                "proposal_id": pid,
+                "field_key": str(data.get("field_key") or ""),
+                "field_label": str(data.get("field_label") or ""),
+                "proposed_text": str(data.get("proposed_text") or ""),
+                "rationale": str(data.get("rationale") or ""),
+                "status": "FREELANCER_PROPOSED",
+                "proposed_by": sender_user_id,
+                "proposed_at": str(data.get("ts") or created_at),
+                "decision_note": "",
+                "reviewed_by": None,
+                "reviewed_at": None,
+            }
+            proposals_by_id[pid] = entry
+            history.append(
+                {
+                    "event": "PROPOSED",
+                    "proposal_id": pid,
+                    "field_label": entry["field_label"],
+                    "status": "FREELANCER_PROPOSED",
+                    "actor_role": "freelancer",
+                    "note": entry["rationale"],
+                    "timestamp": entry["proposed_at"],
+                }
+            )
+        elif body.startswith(_TECH_DECISION_PREFIX) and sender_role == "client":
+            try:
+                data = json.loads(body[len(_TECH_DECISION_PREFIX):])
+            except (ValueError, TypeError):
+                continue
+            pid = str(data.get("proposal_id") or "")
+            decision = str(data.get("decision") or "")
+            if pid not in proposals_by_id or decision not in ("ACCEPT", "REJECT", "REQUEST_CHANGES"):
+                continue
+            status_map = {
+                "ACCEPT": "MUTUALLY_AGREED",
+                "REJECT": "REJECTED",
+                "REQUEST_CHANGES": "CHANGES_REQUESTED",
+            }
+            new_status = status_map[decision]
+            ts = str(data.get("ts") or created_at)
+            note = str(data.get("note") or "")
+            proposals_by_id[pid]["status"] = new_status
+            proposals_by_id[pid]["decision_note"] = note
+            proposals_by_id[pid]["reviewed_by"] = sender_user_id
+            proposals_by_id[pid]["reviewed_at"] = ts
+            history.append(
+                {
+                    "event": decision,
+                    "proposal_id": pid,
+                    "field_label": proposals_by_id[pid]["field_label"],
+                    "status": new_status,
+                    "actor_role": "client",
+                    "note": note,
+                    "timestamp": ts,
+                }
+            )
+    return list(proposals_by_id.values()), history
+
+
+@router.get("/selections/{selection_id}/technical-proposals")
+async def list_technical_proposals(
+    selection_id: UUID,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer_token),
+) -> dict[str, Any]:
+    """Return RLS-scoped freelancer technical proposals and full revision history."""
+    client = _get_rest_client(request)
+    try:
+        rows = await client.request(
+            "GET",
+            "project_messages",
+            bearer_token=token,
+            params={"selection_id": f"eq.{selection_id}", "select": "*", "order": "created_at.asc"},
+        )
+    except SupabaseRestError as exc:
+        raise _http_from_supabase(exc) from exc
+    proposals, history = _fold_technical_proposals(rows if isinstance(rows, list) else [])
+    return {"proposals": proposals, "revision_history": history}
+
+
+@router.post("/selections/{selection_id}/technical-proposals", status_code=status.HTTP_201_CREATED)
+async def submit_technical_proposal(
+    selection_id: UUID,
+    payload: TechnicalProposalInput,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer_token),
+) -> dict[str, Any]:
+    """Freelancer proposes an optional technical detail AFTER accepting the project.
+
+    Never overwrites the client-approved brief; stored immutably in RLS-scoped
+    `project_messages` so only the assigned client and freelancer can read it.
+    """
+    client = _get_rest_client(request)
+    await _require_role(client, current_user, token, "freelancer")
+    try:
+        sel_rows = await client.request(
+            "GET",
+            "project_freelancer_selections",
+            bearer_token=token,
+            params={
+                "id": f"eq.{selection_id}",
+                "freelancer_user_id": f"eq.{current_user.id}",
+                "select": "id,project_id,client_user_id,freelancer_user_id,workflow_status",
+            },
+        )
+        if not isinstance(sel_rows, list) or not sel_rows:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
+        sel = sel_rows[0]
+        if sel.get("workflow_status") not in _ACTIVE_PROPOSAL_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Accept the project invitation before submitting technical proposals.",
+            )
+        pid = str(uuid4())
+        ts = datetime.now(timezone.utc).isoformat()
+        envelope = {
+            "proposal_id": pid,
+            "field_key": payload.field_key,
+            "field_label": payload.field_label,
+            "proposed_text": payload.proposed_text,
+            "rationale": payload.rationale,
+            "ts": ts,
+        }
+        body = _TECH_PROPOSAL_PREFIX + json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
+        if len(body) > 2000:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Proposal text is too long. Please shorten the proposal or rationale.",
+            )
+        await client.request(
+            "POST",
+            "project_messages",
+            bearer_token=token,
+            json_body={
+                "project_id": sel["project_id"],
+                "selection_id": sel["id"],
+                "sender_user_id": str(current_user.id),
+                "sender_role": "freelancer",
+                "body": body,
+            },
+            prefer="return=representation",
+        )
+    except SupabaseRestError as exc:
+        raise _http_from_supabase(exc) from exc
+    return {
+        "proposal": {
+            "proposal_id": pid,
+            "field_key": payload.field_key,
+            "field_label": payload.field_label,
+            "proposed_text": payload.proposed_text,
+            "rationale": payload.rationale,
+            "status": "FREELANCER_PROPOSED",
+            "proposed_by": str(current_user.id),
+            "proposed_at": ts,
+        }
+    }
+
+
+@router.post("/selections/{selection_id}/technical-proposals/{proposal_id}/review")
+async def review_technical_proposal(
+    selection_id: UUID,
+    proposal_id: str,
+    payload: TechnicalProposalReviewInput,
+    request: Request,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    token: str = Depends(_bearer_token),
+) -> dict[str, Any]:
+    """Client accepts, rejects, or requests changes on a freelancer technical proposal.
+
+    Freelancers are strictly blocked (403) from approving their own proposals.
+    Accepting marks the item MUTUALLY_AGREED and appends it cleanly to
+    `client_projects.approved_brief_snapshot.agreed_technical_details` without
+    overwriting original client requirements.
+    """
+    client = _get_rest_client(request)
+    await _require_role(client, current_user, token, "client")
+    if payload.decision == "REQUEST_CHANGES" and not payload.note:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Add a brief feedback note when requesting changes.",
+        )
+    try:
+        sel_rows = await client.request(
+            "GET",
+            "project_freelancer_selections",
+            bearer_token=token,
+            params={
+                "id": f"eq.{selection_id}",
+                "client_user_id": f"eq.{current_user.id}",
+                "select": "id,project_id,client_user_id,freelancer_user_id",
+            },
+        )
+        if not isinstance(sel_rows, list) or not sel_rows:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
+        sel = sel_rows[0]
+
+        msg_rows = await client.request(
+            "GET",
+            "project_messages",
+            bearer_token=token,
+            params={"selection_id": f"eq.{selection_id}", "select": "*", "order": "created_at.asc"},
+        )
+        proposals, _ = _fold_technical_proposals(msg_rows if isinstance(msg_rows, list) else [])
+        target = next((p for p in proposals if p["proposal_id"] == proposal_id), None)
+        if not target:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found.")
+
+        ts = datetime.now(timezone.utc).isoformat()
+        decision_env = {
+            "proposal_id": proposal_id,
+            "decision": payload.decision,
+            "note": payload.note,
+            "ts": ts,
+        }
+        body = _TECH_DECISION_PREFIX + json.dumps(decision_env, ensure_ascii=False, separators=(",", ":"))
+        await client.request(
+            "POST",
+            "project_messages",
+            bearer_token=token,
+            json_body={
+                "project_id": sel["project_id"],
+                "selection_id": sel["id"],
+                "sender_user_id": str(current_user.id),
+                "sender_role": "client",
+                "body": body,
+            },
+            prefer="return=representation",
+        )
+
+        status_map = {
+            "ACCEPT": "MUTUALLY_AGREED",
+            "REJECT": "REJECTED",
+            "REQUEST_CHANGES": "CHANGES_REQUESTED",
+        }
+        new_status = status_map[payload.decision]
+
+        if payload.decision == "ACCEPT":
+            proj_rows = await client.request(
+                "GET",
+                "client_projects",
+                bearer_token=token,
+                params={
+                    "id": f"eq.{sel['project_id']}",
+                    "client_user_id": f"eq.{current_user.id}",
+                    "select": "id,title,description,deliverables,approved_brief_snapshot",
+                },
+            )
+            if isinstance(proj_rows, list) and proj_rows:
+                proj = proj_rows[0]
+                snap = proj.get("approved_brief_snapshot")
+                snap_dict = dict(snap) if isinstance(snap, dict) else {}
+                agreed = list(snap_dict.get("agreed_technical_details") or [])
+                agreed = [a for a in agreed if isinstance(a, dict) and a.get("proposal_id") != proposal_id]
+                agreed.append(
+                    {
+                        "proposal_id": proposal_id,
+                        "field_key": target["field_key"],
+                        "field_label": target["field_label"],
+                        "proposed_text": target["proposed_text"],
+                        "proposed_by": target["proposed_by"],
+                        "proposed_at": target["proposed_at"],
+                        "approved_by": str(current_user.id),
+                        "agreed_at": ts,
+                        "note": payload.note,
+                        "status": "MUTUALLY_AGREED",
+                    }
+                )
+                snap_dict["agreed_technical_details"] = agreed
+                await client.request(
+                    "PATCH",
+                    "client_projects",
+                    bearer_token=token,
+                    params={"id": f"eq.{sel['project_id']}", "client_user_id": f"eq.{current_user.id}"},
+                    json_body={"approved_brief_snapshot": snap_dict},
+                )
+    except SupabaseRestError as exc:
+        raise _http_from_supabase(exc) from exc
+
+    return {
+        "proposal_id": proposal_id,
+        "status": new_status,
+        "reviewed_at": ts,
+        "decision_note": payload.note,
+    }
 
 
 @router.post("/selections/{selection_id}/messages", status_code=status.HTTP_201_CREATED)

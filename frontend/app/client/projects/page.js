@@ -7,6 +7,7 @@ import RoleGuard from "@/components/auth/RoleGuard";
 import StatusBadge from "@/components/common/StatusBadge";
 import Toast from "@/components/common/Toast";
 import ProjectMessageThread from "@/components/project/ProjectMessageThread";
+import TechnicalProposalsPanel from "@/components/project/TechnicalProposalsPanel";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { AnimatedCounter, OrbitalProgressRing } from "@/components/workspace/MotionPrimitives";
@@ -666,6 +667,14 @@ function ClientProjectsContent() {
                                   </ul>
                                 </div>
                               )}
+
+                              <TechnicalProposalsPanel
+                                selectionId={sel.id}
+                                role="client"
+                                getAccessToken={getAccessToken}
+                                onAgreed={refreshData}
+                                notify={notify}
+                              />
 
                               <ProjectMessageThread
                                 selectionId={sel.id}

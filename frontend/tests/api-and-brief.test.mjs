@@ -286,7 +286,7 @@ test("formatBriefAsMarkdown preserves To Be Confirmed and AI/User labels", () =>
 
   assert.match(md, /Generated with BriefReady AI \(openai \/ gpt-4o-mini/);
   assert.match(md, /## Target Audience\nTo Be Confirmed/);
-  assert.match(md, /## Deadline\nTo Be Confirmed/);
+  assert.match(md, /## Timeline & Deadline\nTo Be Confirmed/);
   assert.match(md, /- \[ \] Login flow \[AI-Suggested\]/);
   assert.match(md, /- \[x\] SEO audit \[User\]/);
   assert.equal(slugifyFilename("Client Portal & Checkout!"), "client-portal-checkout.md");
@@ -463,18 +463,26 @@ test("ProjectInputForm checks access token before submitting and uses session_ex
   assert.match(formSrc, /error=session_expired/);
   assert.doesNotMatch(formSrc, /error=auth_link_expired/);
 
-  // Unified New Project requirements: mandatory title, no optional label, no telemetry panel,
-  // no Example Request button, no textarea placeholder.
+  // Sequential New Project requirements: mandatory title, no optional label, no telemetry panel,
+  // no Example Request button, no textarea placeholder, exact 01/02/03/05 sequential flow,
+  // no literal "To Be Confirmed" input defaults, and optional technical fields marked for Freelancer.
   assert.match(formSrc, /id="project-title"[\s\S]*?required/);
-  assert.doesNotMatch(formSrc, /\(optional\)/i);
+  assert.doesNotMatch(formSrc, /Project Title[\s\S]{0,60}\(optional\)/i);
   assert.doesNotMatch(formSrc, /Classification Telemetry/i);
   assert.doesNotMatch(formSrc, /Example request/i);
   assert.doesNotMatch(formSrc, /id="client-request"[\s\S]{0,400}placeholder=/);
   assert.match(formSrc, /01 — PROJECT INFORMATION/);
-  assert.match(formSrc, /02 — AI REQUIREMENT ANALYSIS/);
+  assert.match(formSrc, /02 — REVIEW AND EDIT/);
   assert.match(formSrc, /03 — STRUCTURED PROJECT BRIEF/);
-  assert.match(formSrc, /04 — REVIEW AND EDIT/);
-  assert.match(formSrc, /05 — SAVE AND PUBLISH/);
+  assert.match(formSrc, /05 — SAVE, APPROVE & PUBLISH/);
+  assert.match(formSrc, /CONTINUE TO REVIEW/);
+  assert.match(formSrc, /CONFIRM REVIEW &amp; CONTINUE/);
+  assert.match(formSrc, /GET AI SUGGESTION/);
+  assert.match(formSrc, /OPTIONAL — CAN BE PROPOSED BY FREELANCER/);
+  assert.match(formSrc, /unlockedStep >= 2/);
+  assert.match(formSrc, /unlockedStep >= 3/);
+  assert.match(formSrc, /unlockedStep >= 5/);
+  assert.doesNotMatch(formSrc, /— AI REQUIREMENT ANALYSIS/);
 
   assert.match(loginSrc, /session_expired:\s*"Your session has expired/);
   assert.match(loginSrc, /auth_link_expired:\s*"That confirmation or reset link/);
@@ -540,39 +548,48 @@ test("unified Brief Studio completeness, snapshot, and markdown formatting", () 
     projectTitle: "Portal Redesign",
     briefDraft: {
       overview: "Redesign customer portal.",
-      objectives: TBC,
-      targetAudience: TBC,
+      objectives: "",
+      targetAudience: "",
       deadline: "2027-01-15",
-      budget: TBC,
+      budget: "",
       features: [{ id: "f1", text: "Dashboard" }],
       scope: [],
-      technicalRequirements: [{ id: "t1", text: "Next.js App Router" }],
+      technicalRequirements: [],
       deliverables: [{ id: "d1", text: "Responsive UI", completed: false }],
       acceptanceCriteria: [],
     },
     confirmedCount: 1,
   });
-  assert.equal(completeness.doneCount, 7);
-  assert.equal(completeness.totalCount, 11);
+  assert.equal(completeness.doneCount, 5);
+  assert.equal(completeness.totalCount, 8);
   assert.ok(completeness.unresolvedFields.some((f) => f.key === "objectives"));
-  assert.ok(completeness.unresolvedFields.some((f) => f.key === "acceptance"));
+  // Optional technical fields NEVER appear in core unresolvedFields blocking readiness.
+  assert.ok(!completeness.unresolvedFields.some((f) => f.key === "technical"));
+  assert.ok(!completeness.unresolvedFields.some((f) => f.key === "acceptance"));
 
   const md = formatBriefAsMarkdown({
     projectTitle: "Portal Redesign",
     rawRequest: "Build a portal with dashboard.",
     briefDraft: {
       overview: "Redesign customer portal.",
-      objectives: TBC,
-      targetAudience: TBC,
+      objectives: "",
+      targetAudience: "",
       deadline: "2027-01-15",
       budget: "$5,000",
-      constraints: TBC,
-      responsibilities: TBC,
+      constraints: "",
+      responsibilities: "",
       scope: [],
       features: [{ id: "f1", text: "Dashboard" }],
+      functionalRequirements: [],
       technicalRequirements: [{ id: "t1", text: "Next.js App Router" }],
+      technicalConstraints: [],
+      implementationApproach: "",
       contentRequirements: [],
+      milestones: [],
       acceptanceCriteria: [],
+      testingRequirements: [],
+      integrationRequirements: [],
+      specialRequirements: [],
       dependencies: [{ id: "dep1", text: "Brand kit from client" }],
       confirmedRequirements: [],
       deliverables: [],
