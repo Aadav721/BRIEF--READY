@@ -199,7 +199,11 @@ export function AuthProvider({ children }) {
     const supabase = supabaseRef.current ?? createClient();
     try {
       if (supabase) {
-        await supabase.auth.signOut();
+        // Use local scope so signing out one visitor never revokes concurrent demo visitors' sessions.
+        await supabase.auth.signOut({ scope: "local" });
+      }
+      if (typeof fetch === "function") {
+        await fetch("/api/demo-auth", { method: "DELETE", credentials: "same-origin" }).catch(() => {});
       }
     } finally {
       lastUserIdRef.current = null;

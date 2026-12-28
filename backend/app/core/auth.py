@@ -22,6 +22,25 @@ _REFRESH_COOLDOWN_SECONDS = 60.0
 _JWKS_TIMEOUT_SECONDS = 5.0
 _JWT_LEEWAY_SECONDS = 10
 
+# Non-secret UUIDs of the two designated shared public demo accounts.
+DEMO_USER_IDS = frozenset(
+    {
+        UUID("d5dd6c27-b913-41f9-aa7f-9df65457118b"),  # Public Demo Client
+        UUID("e606cc45-9ce1-4726-b2d1-802437eeeea5"),  # Public Demo Freelancer
+    }
+)
+
+
+def is_demo_user(user_id: UUID | str | None) -> bool:
+    """Return True strictly for the designated shared public demo identities."""
+    if user_id is None:
+        return False
+    try:
+        uid = user_id if isinstance(user_id, UUID) else UUID(str(user_id))
+    except (ValueError, TypeError):
+        return False
+    return uid in DEMO_USER_IDS
+
 
 class AuthenticatedUser(BaseModel):
     """Verified identity derived strictly from a Supabase Auth access JWT."""

@@ -40,6 +40,7 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useWorkspaceUI } from "@/components/providers/WorkspaceUIProvider";
 import { matchesNavItem, normalizeRoutePath } from "@/lib/navigation";
+import { isDemoUserId } from "@/lib/demoMode";
 
 const AI_SIDEBAR_LINKS = [
   {
@@ -414,6 +415,14 @@ export default function WorkspaceShell({ title, description, breadcrumbs = [], a
           </header>
 
           <main className="workspace-content">
+            {isDemoUserId(user?.id) && (
+              <div className="ws-demo-banner" role="status" aria-live="polite">
+                <span className="ws-demo-banner__tag">PUBLIC DEMO</span>
+                <span>
+                  You are exploring the public BriefReady demo workspace. Changes may be visible to other demo visitors.
+                </span>
+              </div>
+            )}
             <CosmicPageTransition routeKey={pathname}>
               {!hidePageHeader && (
                 <div className="page-header">

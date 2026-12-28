@@ -15,7 +15,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
-from app.core.auth import AuthenticatedUser, get_current_user
+from app.core.auth import AuthenticatedUser, get_current_user, is_demo_user
 from app.db.supabase_rest import SupabaseRestClient, SupabaseRestError
 from app.schemas.round3 import AdminCertDecisionInput
 
@@ -58,6 +58,11 @@ def _http_err(exc: SupabaseRestError) -> HTTPException:
 
 
 async def _require_admin(client: SupabaseRestClient, user: AuthenticatedUser, token: str) -> dict[str, Any]:
+    if is_demo_user(user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo accounts cannot access administrator routes.",
+        )
     try:
         rows = await client.request(
             "GET",

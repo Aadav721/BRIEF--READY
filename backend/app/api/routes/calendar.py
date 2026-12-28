@@ -27,7 +27,7 @@ import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
 
-from app.core.auth import AuthenticatedUser, get_current_user
+from app.core.auth import AuthenticatedUser, get_current_user, is_demo_user
 from app.core.config import Settings
 from app.db.supabase_rest import SupabaseRestClient, SupabaseRestError
 
@@ -150,6 +150,11 @@ async def start_google_calendar_connect(
     return_path: str = Query(default="/client/meetings", max_length=120),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict[str, Any]:
+    if is_demo_user(current_user.id):
+        raise HTTPException(
+            status_code=403,
+            detail="External Google Calendar linking is disabled in the public demo workspace. Universal .ics export remains available.",
+        )
     settings: Settings = request.app.state.settings
     if not settings.is_google_calendar_configured:
         raise HTTPException(

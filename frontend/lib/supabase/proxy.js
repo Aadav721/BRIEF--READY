@@ -1,11 +1,31 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import { isProtectedWorkspacePath } from "@/lib/authRedirect";
+import { isDemoLoginModeEnabled } from "@/lib/demoMode";
 import { isSupabaseClientConfigured } from "@/lib/supabase/client";
+
+const DEMO_HIDDEN_AUTH_PATHS = new Set([
+  "/login/client",
+  "/login/freelancer",
+  "/signup",
+  "/signup/client",
+  "/signup/freelancer",
+  "/forgot-password",
+]);
 
 export async function updateSession(request) {
   let supabaseResponse = NextResponse.next({ request });
   const { pathname, search } = request.nextUrl;
+  const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+
+  // During temporary Public Demo Login Mode, route direct visits to hidden auth forms back to /login.
+  // Original pages remain completely untouched and return immediately when DEMO_LOGIN_MODE=false (command 721).
+  if (isDemoLoginModeEnabled() && DEMO_HIDDEN_AUTH_PATHS.has(cleanPath)) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    return NextResponse.redirect(loginUrl);
+  }
 
   // Fail closed for protected workspace routes when Supabase env vars are not configured yet.
   if (!isSupabaseClientConfigured()) {

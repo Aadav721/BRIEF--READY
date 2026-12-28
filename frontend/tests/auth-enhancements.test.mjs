@@ -114,7 +114,7 @@ test("mapPasswordUpdateError handles same_password, weak_password, expired sessi
 test("Auth pages wire Google Sign-In, PasswordInput, Forgot Password link, OTP recovery, and secure callbacks", () => {
   const passwordInputSrc = readFileSync(new URL("../components/auth/PasswordInput.js", import.meta.url), "utf8");
   const googleBtnSrc = readFileSync(new URL("../components/auth/GoogleSignInButton.js", import.meta.url), "utf8");
-  const loginSelSrc = readFileSync(new URL("../app/login/page.js", import.meta.url), "utf8");
+  const loginSelSrc = readFileSync(new URL("../components/auth/StandardLoginView.js", import.meta.url), "utf8");
   const signupSelSrc = readFileSync(new URL("../app/signup/page.js", import.meta.url), "utf8");
   const roleLoginSrc = readFileSync(new URL("../components/auth/RoleLoginForm.js", import.meta.url), "utf8");
   const clientSignupSrc = readFileSync(new URL("../app/signup/client/page.js", import.meta.url), "utf8");
