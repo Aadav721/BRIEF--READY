@@ -22,6 +22,7 @@ from app.api.routes import (
     calendar,
     certificates,
     collaboration,
+    copilot,
     execution,
     health,
     platform,
@@ -153,6 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(platform.router)
     application.include_router(certificates.router)
     application.include_router(collaboration.router)
+    application.include_router(copilot.router)
     application.include_router(execution.router)
     application.include_router(trust.router)
     application.include_router(admin.router)

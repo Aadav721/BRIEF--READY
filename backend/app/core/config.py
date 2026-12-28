@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     calendar_token_encryption_key: SecretStr | None = None
     frontend_base_url: str = "http://localhost:3000"
 
+    # Homepage BriefReady AI Co-Pilot abuse protection (server-side only)
+    copilot_rate_limit_per_minute: int = Field(default=12, ge=1, le=200)
+    copilot_rate_limit_per_hour: int = Field(default=60, ge=1, le=2000)
+    copilot_max_concurrent: int = Field(default=6, ge=1, le=50)
+    copilot_max_input_chars: int = Field(default=25000, ge=500, le=50000)
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated or JSON-array CORS origins into a clean list."""

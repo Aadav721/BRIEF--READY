@@ -7,6 +7,7 @@ import VectorReticle from "@/components/visual/VectorReticle";
 import AstraHeadline from "@/components/visual/AstraHeadline";
 import { ParallaxWatermark, SectionReveal } from "@/components/visual/ScrollReveal";
 import AnalysisPreview from "@/components/landing/AnalysisPreview";
+import BriefReadyCoPilot from "@/components/copilot/BriefReadyCoPilot";
 import FeaturesSection from "@/components/landing/FeaturesSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
 
@@ -86,7 +87,7 @@ export default function HomePage() {
               requests and honest gaps.
             </p>
 
-            <div className="cx-hero__actions">
+            <div className="cx-hero__actions cp-hero-actions">
               <Link href="/create" className="cx-btn cx-btn--primary">
                 <span>Create First Brief</span>
                 <span aria-hidden="true">↗</span>
@@ -95,7 +96,14 @@ export default function HomePage() {
                 <span>Explore Sample Dossier</span>
                 <span aria-hidden="true">↓</span>
               </Link>
+              <BriefReadyCoPilot />
             </div>
+
+            <p className="cp-hero-subline">
+              <span className="cp-hero-subline__brand">BRIEFREADY AI // INTELLIGENT PROJECT CO-PILOT</span>
+              <span aria-hidden="true">·</span>
+              <span>Your idea. Our intelligence. A clear path forward.</span>
+            </p>
           </div>
 
           <div className="cx-container cx-hero__bottom">
