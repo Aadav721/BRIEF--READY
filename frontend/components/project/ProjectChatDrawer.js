@@ -555,7 +555,7 @@ export default function ProjectChatDrawer({
                 rows={1}
                 className="ws-chat-composer__input"
                 maxLength={2000}
-                placeholder={`Message ${displayPartner}… (Enter to send, Shift+Enter for new line)`}
+                placeholder={`Message ${displayPartner}…`}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={handleComposerKeyDown}
